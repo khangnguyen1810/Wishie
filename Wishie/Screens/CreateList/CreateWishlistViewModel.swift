@@ -230,6 +230,20 @@ final class CreateWishlistViewModel: ObservableObject {
         return true
     }
 
+    /// What the header's back/close button should do.
+    enum BackAction: Equatable {
+        case movedBack
+        case dismiss
+        /// Closing from the first step would throw away gifts the user added, so ask first.
+        case confirmDiscard
+    }
+
+    /// Moves back a step, or on the first step says whether the screen can close right away.
+    func goBack() -> BackAction {
+        if goToPreviousStep() { return .movedBack }
+        return items.isEmpty ? .dismiss : .confirmDiscard
+    }
+
     // MARK: - Gifts
 
     /// Stars or un-stars a gift as the top wish; at most one gift holds it (`MostDesiredRule`).

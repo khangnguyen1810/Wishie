@@ -17,6 +17,7 @@ struct CreateWishListScreen: View {
     @State private var showError: Bool = false
     @State private var creating: Bool = false
     @State private var giftSheet: CreateGiftSheet?
+    @State private var isConfirmingDiscard: Bool = false
 
     // Two inits rather than a default argument: default-argument expressions are evaluated
     // outside the main actor, where the view model can't be created.
@@ -59,6 +60,13 @@ struct CreateWishListScreen: View {
         .sheet(item: $giftSheet, content: giftSheetContent)
         .showFullScreenDialog($creating)
         .showDialogIfNeeded($showError, title: "Couldn't create wishlist", message: errorMessage)
+        .showDialogIfNeeded(
+            $isConfirmingDiscard,
+            title: "Discard this wishlist?",
+            message: "The gifts you added will be lost.",
+            showCancel: true,
+            onOk: { dismiss() }
+        )
     }
 
     @ViewBuilder
@@ -136,11 +144,13 @@ struct CreateWishListScreen: View {
     }
 
     private func goBack() {
-        let didMoveBack = withAnimation(stepAnimation) {
-            createWishlistViewModel.goToPreviousStep()
+        let action = withAnimation(stepAnimation) {
+            createWishlistViewModel.goBack()
         }
-        if !didMoveBack {
-            dismiss()
+        switch action {
+        case .movedBack: break
+        case .dismiss: dismiss()
+        case .confirmDiscard: isConfirmingDiscard = true
         }
     }
 

@@ -216,6 +216,28 @@ struct CreateWishlistFlowTests {
         #expect(viewModel.goToPreviousStep() == false)
     }
 
+    @Test func closingAnEmptyDraftDismissesWithoutAsking() {
+        let viewModel = makeViewModel()
+        viewModel.name = "Birthday"
+        #expect(viewModel.goBack() == .dismiss)
+    }
+
+    @Test func closingADraftWithGiftsAsksFirst() {
+        let viewModel = makeViewModel()
+        viewModel.items = [WishlistItem(id: "a", name: "Book")]
+        #expect(viewModel.goBack() == .confirmDiscard)
+        #expect(viewModel.step == .basics)
+    }
+
+    @Test func backOnALaterStepMovesBackEvenWithGifts() {
+        let viewModel = makeViewModel()
+        viewModel.name = "Birthday"
+        viewModel.items = [WishlistItem(id: "a", name: "Book")]
+        viewModel.goToNextStep()
+        #expect(viewModel.goBack() == .movedBack)
+        #expect(viewModel.step == .basics)
+    }
+
     @Test func stepCopyMatchesTheSpec() {
         #expect(CreateWishlistStep.basics.progressLabel == "Step 1 of 3")
         #expect(CreateWishlistStep.gifts.accessibilityProgress == "Step 2 of 3, Gifts")

@@ -2,8 +2,9 @@ import Foundation
 import UIKit
 @testable import Wishie
 
-// @unchecked: test double with mutable recording state. Each test owns its instance and only
-// reads it after awaiting the call under test, so the accesses never overlap.
+// @unchecked: `results` is mutable, but tests set it up before the code under test runs and
+// `fetchMetadata` only reads it, so concurrent calls (e.g. GiftSuggestionViewModel fetching
+// several links at once) never race with a write.
 final class MockProductMetadataService: ProductMetadataServiceProtocol, @unchecked Sendable {
     /// Map of URL -> result. Missing URL or `.failure` simulates a dead/invalid link.
     var results: [String: Result<ProductMetadata, Error>] = [:]

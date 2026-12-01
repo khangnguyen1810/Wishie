@@ -5,6 +5,7 @@
 
 import Foundation
 import UIKit
+import os
 import FirebaseFirestore
 @testable import Wishie
 
@@ -14,8 +15,10 @@ final class FakeListenerRegistration: NSObject, ListenerRegistration {
     func remove() {}
 }
 
-// @unchecked: test double with mutable recording state. Each test owns its instance and only
-// reads it after awaiting the call under test, so the accesses never overlap.
+// @unchecked: test double with mutable recording state. Most methods are called one at a time
+// and each test reads the state only after awaiting the call under test. `getProfile` is the
+// exception: `pairWithOwnerProfiles` fans it out in a task group, and `HomeViewModel` runs two
+// of those concurrently with `async let`, so its state lives behind `profileState`'s lock.
 final class MockWishlistService: WishlistServiceProtocol, @unchecked Sendable {
     // MARK: - upload
     var uploadResult: Result<String, WishieError> = .success("https://uploaded.example.com/img.jpg")
@@ -92,18 +95,43 @@ final class MockWishlistService: WishlistServiceProtocol, @unchecked Sendable {
         try wishlistsResult.get()
     }
 
-    var profilesById: [String: UserModel] = [:]
+    private struct ProfileState {
+        var profilesById: [String: UserModel] = [:]
+        var getProfileError: Error?
+        var getProfileErrorsById: [String: Error] = [:]
+        var requestedProfileIds: [String] = []
+    }
+    // `getProfile` runs concurrently (see the class comment), so all of its state is locked.
+    // @unchecked: `ProfileState` holds `Error` and `UserModel`, which aren't `Sendable`, but they are
+    // only ever touched while holding this lock.
+    private let profileState = OSAllocatedUnfairLock(uncheckedState: ProfileState())
+
+    var profilesById: [String: UserModel] {
+        get { profileState.withLockUnchecked { $0.profilesById } }
+        set { profileState.withLockUnchecked { $0.profilesById = newValue } }
+    }
     /// Fails every `getProfile` call, regardless of id. For failing only a specific owner's
     /// fetch (e.g. to simulate one friend's profile 404ing) use `getProfileErrorsById` instead.
-    var getProfileError: Error?
+    var getProfileError: Error? {
+        get { profileState.withLockUnchecked { $0.getProfileError } }
+        set { profileState.withLockUnchecked { $0.getProfileError = newValue } }
+    }
     /// Per-id error injection: only `getProfile(id:)` calls for a key present here throw.
-    var getProfileErrorsById: [String: Error] = [:]
-    private(set) var requestedProfileIds: [String] = []
+    var getProfileErrorsById: [String: Error] {
+        get { profileState.withLockUnchecked { $0.getProfileErrorsById } }
+        set { profileState.withLockUnchecked { $0.getProfileErrorsById = newValue } }
+    }
+    var requestedProfileIds: [String] {
+        profileState.withLockUnchecked { $0.requestedProfileIds }
+    }
     func getProfile(id: String) async throws -> UserModel {
-        requestedProfileIds.append(id)
-        if let getProfileError { throw getProfileError }
-        if let idError = getProfileErrorsById[id] { throw idError }
-        return profilesById[id] ?? UserModel()
+        let outcome: Result<UserModel, Error> = profileState.withLockUnchecked { state in
+            state.requestedProfileIds.append(id)
+            if let error = state.getProfileError { return .failure(error) }
+            if let idError = state.getProfileErrorsById[id] { return .failure(idError) }
+            return .success(state.profilesById[id] ?? UserModel())
+        }
+        return try outcome.get()
     }
 
     func pickItem(wishlistId: String, itemId: String) async throws -> Result<WishlistItem, WishieError> {

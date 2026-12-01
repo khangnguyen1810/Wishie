@@ -70,8 +70,8 @@ struct HomeView: View {
         return (exampleWishlist, authViewModel.userInfo)
     }
 
-    private var isEmpty: Bool {
-        currentWishlists.isEmpty
+    private var listContent: HomeListContent {
+        homeViewModel.loadState.content(isListEmpty: currentWishlists.isEmpty)
     }
 
     private var currentUserId: String? {
@@ -112,7 +112,17 @@ struct HomeView: View {
                         .padding(.bottom, 18)
                         .padding(.horizontal, 16)
                     Group {
-                        if isEmpty {
+                        switch listContent {
+                        case .loading:
+                            // The full-screen loading overlay covers the first load; keep the area
+                            // blank so the empty state can't flash before the lists arrive.
+                            Color.clear
+                        case .failed:
+                            HomeLoadFailedState(
+                                onRetry: { Task { await homeViewModel.getListWishlist() } },
+                                onRefresh: refreshList
+                            )
+                        case .empty:
                             HomeEmptyState(
                                 selectedTab: selectedTab,
                                 action: {
@@ -121,7 +131,7 @@ struct HomeView: View {
                                 },
                                 onRefresh: refreshList
                             )
-                        } else {
+                        case .list:
                             wishlistScrollContent
                         }
                     }
@@ -155,7 +165,9 @@ struct HomeView: View {
                 }
             }
             .task {
-                await authViewModel.getUserInfo()
+                // The profile is already loaded by the time Home appears: checkToken() refreshes it
+                // at launch, and login/sign-up/Google Sign-In fetch it right after signing in.
+                // Waiting on it here only delayed the list.
                 await homeViewModel.getListWishlist()
             }
             .onAppear {

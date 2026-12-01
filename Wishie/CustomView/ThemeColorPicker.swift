@@ -80,7 +80,7 @@ struct ThemeColorPicker: View {
                 if isSelected {
                     Image(systemName: "checkmark")
                         .font(.system(size: 18, weight: .heavy))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(Color.wishieWhite)
                 }
             }
             .frame(width: Self.cellSize, height: Self.cellSize)

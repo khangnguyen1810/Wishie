@@ -31,7 +31,7 @@ struct DueDateRow: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(minHeight: 64)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white))
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.wishieWhite))
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.plain)

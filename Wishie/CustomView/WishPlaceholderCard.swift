@@ -45,7 +45,7 @@ struct WishPlaceholderCard: View {
                     if !isMyList {
                         HStack(spacing: 7) {
                             Circle()
-                                .fill(Color.white)
+                                .fill(Color.wishieWhite)
                                 .frame(width: 24, height: 24)
                                 .overlay {
                                     Image(systemName: "person")
@@ -76,7 +76,7 @@ struct WishPlaceholderCard: View {
                 if isMyList {
                     Image(systemName: "plus")
                         .font(.system(size: badgeSize * 0.43, weight: .bold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(Color.wishieWhite)
                         .frame(width: badgeSize, height: badgeSize)
                         .background(Circle().fill(HomePalette.accent))
                 } else {
@@ -94,7 +94,7 @@ struct WishPlaceholderCard: View {
                 .minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.white))
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.wishieWhite))
     }
 
     private func paleTile<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {

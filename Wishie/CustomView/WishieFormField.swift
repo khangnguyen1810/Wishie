@@ -34,7 +34,7 @@ private struct WishieFormFieldChrome: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white))
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.wishieWhite))
             .overlay {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .strokeBorder(borderColor, lineWidth: 2)

@@ -69,7 +69,7 @@ struct CircleIconButton: View {
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(Color.obInk)
                 .frame(width: 44, height: 44)
-                .background(Circle().fill(Color.white))
+                .background(Circle().fill(Color.wishieWhite))
                 .shadow(color: Color.obInk.opacity(0.08), radius: 6, x: 0, y: 2)
                 .contentShape(Circle())
         }
@@ -181,7 +181,7 @@ struct CreateBottomDock<Content: View>: View {
         CreateStepHeader(step: .gifts) {}
         CreateStepScaffold(headline: "Add gift ideas", subtitle: "Photos and prices help friends pick.") {
             ForEach(0..<12, id: \.self) { index in
-                RoundedRectangle(cornerRadius: 20).fill(Color.white).frame(height: 84)
+                RoundedRectangle(cornerRadius: 20).fill(Color.wishieWhite).frame(height: 84)
                     .overlay(Text("Row \(index)").font(.wishies(.bold, 15)))
                     .padding(.bottom, 10)
             }

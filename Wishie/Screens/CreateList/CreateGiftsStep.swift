@@ -171,11 +171,11 @@ struct AddGiftActions: View {
             VStack(alignment: .leading, spacing: 10) {
                 Image(systemName: systemImage)
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(isPrimary ? Color.white : HomePalette.accent)
+                    .foregroundStyle(isPrimary ? Color.wishieWhite : HomePalette.accent)
                     .frame(width: 32, height: 32)
                     .background(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(isPrimary ? Color.white.opacity(0.25) : HomePalette.emptyTile)
+                            .fill(isPrimary ? Color.wishieWhite.opacity(0.25) : HomePalette.emptyTile)
                     )
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
@@ -183,15 +183,15 @@ struct AddGiftActions: View {
                     Text(caption)
                         .font(.wishies(.medium, 12))
                         .opacity(isPrimary ? 0.9 : 1)
-                        .foregroundStyle(isPrimary ? Color.white : HomePalette.mutedText)
+                        .foregroundStyle(isPrimary ? Color.wishieWhite : HomePalette.mutedText)
                 }
             }
-            .foregroundStyle(isPrimary ? Color.white : Color.obInk)
+            .foregroundStyle(isPrimary ? Color.wishieWhite : Color.obInk)
             .padding(14)
             .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
             .background(
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(isPrimary ? HomePalette.accent : Color.white)
+                    .fill(isPrimary ? HomePalette.accent : Color.wishieWhite)
             )
             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
@@ -213,31 +213,31 @@ struct EmptyGiftActionRow: View {
             HStack(spacing: 12) {
                 Image(systemName: systemImage)
                     .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(isPrimary ? Color.white : HomePalette.accent)
+                    .foregroundStyle(isPrimary ? Color.wishieWhite : HomePalette.accent)
                     .frame(width: 36, height: 36)
                     .background(
                         RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .fill(isPrimary ? Color.white.opacity(0.25) : HomePalette.emptyTile)
+                            .fill(isPrimary ? Color.wishieWhite.opacity(0.25) : HomePalette.emptyTile)
                     )
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
                         .font(.wishies(.bold, 15))
-                        .foregroundStyle(isPrimary ? Color.white : Color.obInk)
+                        .foregroundStyle(isPrimary ? Color.wishieWhite : Color.obInk)
                     Text(caption)
                         .font(.wishies(.medium, 12))
-                        .foregroundStyle(isPrimary ? Color.white.opacity(0.9) : HomePalette.mutedText)
+                        .foregroundStyle(isPrimary ? Color.wishieWhite.opacity(0.9) : HomePalette.mutedText)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(isPrimary ? Color.white.opacity(0.8) : HomePalette.placeholderIcon)
+                    .foregroundStyle(isPrimary ? Color.wishieWhite.opacity(0.8) : HomePalette.placeholderIcon)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(minHeight: 60)
             .background(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(isPrimary ? HomePalette.accent : Color.white)
+                    .fill(isPrimary ? HomePalette.accent : Color.wishieWhite)
             )
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }

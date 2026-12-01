@@ -55,7 +55,7 @@ struct GiftRow: View {
             .sensoryFeedback(.selection, trigger: item.isMostDesired)
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.white))
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.wishieWhite))
         .overlay(alignment: .topLeading) {
             if item.isMostDesired {
                 TopWishBadge()
@@ -126,7 +126,7 @@ struct GiftSkeletonRow: View {
         }
         .foregroundStyle(isBright ? HomePalette.emptyTile : HomePalette.track)
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.white))
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.wishieWhite))
         .onAppear {
             guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) {

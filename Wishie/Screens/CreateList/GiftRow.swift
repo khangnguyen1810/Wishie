@@ -12,6 +12,7 @@ struct GiftRow: View {
     let theme: GradientTheme
     let onEdit: () -> Void
     let onToggleTopWish: () -> Void
+    @ScaledMetric(relativeTo: .body) private var starSize: CGFloat = 36
 
     var body: some View {
         HStack(spacing: 12) {
@@ -38,15 +39,15 @@ struct GiftRow: View {
 
             Button(action: onToggleTopWish) {
                 Image(systemName: item.isMostDesired ? "star.fill" : "star")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.wishiesSymbol(18, weight: .bold))
                     .foregroundStyle(item.isMostDesired ? Color.obInk : HomePalette.barStrong)
-                    .frame(width: 36, height: 36)
+                    .frame(width: starSize, height: starSize)
                     .background {
                         if item.isMostDesired {
                             Circle().fill(HomePalette.topWish)
                         }
                     }
-                    .frame(width: 44, height: 44)
+                    .frame(width: max(44, starSize), height: max(44, starSize))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
@@ -83,12 +84,14 @@ struct GiftThumbnail: View {
                 WishieProductImage(localImage: item.localImage, url: item.image, placeholderSize: size * 0.4)
             } else {
                 Image(systemName: "gift")
-                    .font(.system(size: size * 0.38, weight: .light))
+                    .font(.wishiesSymbol(size * 0.38, weight: .light))
                     .foregroundStyle(Color.obInk)
             }
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        // The tile is fixed, so the glyph stops growing before it would fill it.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityHidden(true)
     }
 }
@@ -98,13 +101,14 @@ struct TopWishBadge: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: "star.fill")
-                .font(.system(size: 9, weight: .bold))
+                .font(.wishiesSymbol(9, weight: .bold))
             Text("Top wish")
                 .font(.wishies(.bold, 11))
         }
         .foregroundStyle(Color.obInk)
         .padding(.horizontal, 8)
-        .frame(height: 20)
+        .padding(.vertical, 2)
+        .frame(minHeight: 20)
         .background(Capsule().fill(HomePalette.topWish))
     }
 }

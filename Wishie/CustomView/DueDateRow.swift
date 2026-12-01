@@ -25,7 +25,7 @@ struct DueDateRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.wishiesSymbol(14, weight: .bold))
                     .foregroundStyle(HomePalette.placeholderIcon)
             }
             .padding(.horizontal, 12)

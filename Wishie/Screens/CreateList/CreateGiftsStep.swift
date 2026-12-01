@@ -131,6 +131,7 @@ struct CreateGiftsStep: View {
 
 /// "Paste a link" (coral) and "Add manually" (white) side by side; stacked at accessibility sizes.
 struct AddGiftActions: View {
+    @ScaledMetric(relativeTo: .body) private var iconTileSize: CGFloat = 32
     let onPasteLink: () -> Void
     let onManual: () -> Void
 
@@ -170,9 +171,9 @@ struct AddGiftActions: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 10) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.wishiesSymbol(15, weight: .bold))
                     .foregroundStyle(isPrimary ? Color.wishieWhite : HomePalette.accent)
-                    .frame(width: 32, height: 32)
+                    .frame(width: iconTileSize, height: iconTileSize)
                     .background(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .fill(isPrimary ? Color.wishieWhite.opacity(0.25) : HomePalette.emptyTile)
@@ -207,14 +208,15 @@ struct EmptyGiftActionRow: View {
     let caption: String
     var isPrimary: Bool = false
     let action: () -> Void
+    @ScaledMetric(relativeTo: .body) private var iconTileSize: CGFloat = 36
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.wishiesSymbol(16, weight: .bold))
                     .foregroundStyle(isPrimary ? Color.wishieWhite : HomePalette.accent)
-                    .frame(width: 36, height: 36)
+                    .frame(width: iconTileSize, height: iconTileSize)
                     .background(
                         RoundedRectangle(cornerRadius: 11, style: .continuous)
                             .fill(isPrimary ? Color.wishieWhite.opacity(0.25) : HomePalette.emptyTile)
@@ -229,7 +231,7 @@ struct EmptyGiftActionRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.wishiesSymbol(13, weight: .bold))
                     .foregroundStyle(isPrimary ? Color.wishieWhite.opacity(0.8) : HomePalette.placeholderIcon)
             }
             .padding(.horizontal, 12)
@@ -254,7 +256,7 @@ struct SuggestionsEntryRow: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: "sparkles")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.wishiesSymbol(15, weight: .bold))
                     .foregroundStyle(HomePalette.accent)
                 Text("Need ideas? Get suggestions")
                     .font(.wishies(.bold, 15))

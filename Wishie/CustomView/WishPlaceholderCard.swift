@@ -30,7 +30,7 @@ struct WishPlaceholderCard: View {
                     VStack(spacing: 6) {
                         paleTile {
                             Image(systemName: "gift")
-                                .font(.system(size: 24, weight: .light))
+                                .font(.wishiesSymbol(24, weight: .light))
                                 .foregroundStyle(HomePalette.placeholderIcon)
                         }
                         paleTile { EmptyView() }
@@ -49,7 +49,7 @@ struct WishPlaceholderCard: View {
                                 .frame(width: 24, height: 24)
                                 .overlay {
                                     Image(systemName: "person")
-                                        .font(.system(size: 12, weight: .semibold))
+                                        .font(.wishiesSymbol(12, weight: .semibold))
                                         .foregroundStyle(HomePalette.placeholderIcon)
                                 }
                             bar(HomePalette.barSoft, height: 12, fraction: 0.3)
@@ -67,6 +67,8 @@ struct WishPlaceholderCard: View {
         }
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(HomePalette.track))
+        // Decorative and fixed-size: the glyphs grow with Dynamic Type only as far as the tiles fit.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityElement(children: .ignore)
     }
 
@@ -75,13 +77,13 @@ struct WishPlaceholderCard: View {
             Group {
                 if isMyList {
                     Image(systemName: "plus")
-                        .font(.system(size: badgeSize * 0.43, weight: .bold))
+                        .font(.wishiesSymbol(badgeSize * 0.43, weight: .bold))
                         .foregroundStyle(Color.wishieWhite)
                         .frame(width: badgeSize, height: badgeSize)
                         .background(Circle().fill(HomePalette.accent))
                 } else {
                     Image(systemName: "qrcode")
-                        .font(.system(size: badgeSize * 0.46, weight: .medium))
+                        .font(.wishiesSymbol(badgeSize * 0.46, weight: .medium))
                         .foregroundStyle(Color.obScreenBg)
                         .frame(width: badgeSize, height: badgeSize)
                         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.obInk))

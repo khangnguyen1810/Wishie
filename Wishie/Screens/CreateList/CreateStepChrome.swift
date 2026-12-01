@@ -62,13 +62,16 @@ struct CircleIconButton: View {
     let systemImage: String
     let accessibilityLabel: String
     let action: () -> Void
+    /// Grows with the glyph but never below the 44pt tap target.
+    @ScaledMetric(relativeTo: .body) private var scaledSize: CGFloat = 44
+    private var size: CGFloat { max(44, scaledSize) }
 
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 18, weight: .bold))
+                .font(.wishiesSymbol(18, weight: .bold))
                 .foregroundStyle(Color.obInk)
-                .frame(width: 44, height: 44)
+                .frame(width: size, height: size)
                 .background(Circle().fill(Color.wishieWhite))
                 .shadow(color: Color.obInk.opacity(0.08), radius: 6, x: 0, y: 2)
                 .contentShape(Circle())

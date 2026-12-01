@@ -150,7 +150,7 @@ struct ItemEditorSheet: View {
                 } else {
                     VStack(spacing: 8) {
                         Image(systemName: "photo.badge.plus")
-                            .font(.system(size: 26, weight: .medium))
+                            .font(.wishiesSymbol(26, weight: .medium))
                         Text("Add a photo")
                             .font(.wishies(.bold, 14))
                     }

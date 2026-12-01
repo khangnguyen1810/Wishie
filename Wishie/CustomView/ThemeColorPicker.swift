@@ -79,11 +79,13 @@ struct ThemeColorPicker: View {
                     .frame(width: Self.swatchSize, height: Self.swatchSize)
                 if isSelected {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 18, weight: .heavy))
+                        .font(.wishiesSymbol(18, weight: .heavy))
                         .foregroundStyle(Color.wishieWhite)
                 }
             }
             .frame(width: Self.cellSize, height: Self.cellSize)
+            // The swatch is fixed, so the checkmark stops growing before it would overflow it.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .scaleEffect(isSelected ? 1 : 0.92)
             .contentShape(Circle())
         }

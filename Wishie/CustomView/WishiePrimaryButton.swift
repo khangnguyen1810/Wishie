@@ -20,7 +20,7 @@ struct WishiePrimaryButton: View {
             HStack(spacing: 10) {
                 if let systemImage {
                     Image(systemName: systemImage)
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.wishiesSymbol(17, weight: .bold))
                         .accessibilityHidden(true)
                 }
                 Text(title)

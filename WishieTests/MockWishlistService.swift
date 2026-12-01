@@ -91,11 +91,11 @@ final class MockWishlistService: WishlistServiceProtocol, @unchecked Sendable {
     }
 
     var wishlistsResult: Result<[WishlistModel], WishieError> = .success([])
-    /// Simulates a slow `GET /wishlists`. `Task.sleep` throws `CancellationError` when the caller
-    /// is cancelled, the same way Alamofire fails a cancelled request.
-    var getUserWishlistsDelay: Duration?
+    /// Holds `GET /wishlists` in flight until the test opens it. A cancelled caller gets
+    /// `CancellationError`, the same way Alamofire fails a cancelled request.
+    var getUserWishlistsGate: AsyncGate?
     func getUserWishlists() async throws -> [WishlistModel] {
-        if let getUserWishlistsDelay { try await Task.sleep(for: getUserWishlistsDelay) }
+        if let getUserWishlistsGate { try await getUserWishlistsGate.wait() }
         return try wishlistsResult.get()
     }
 
@@ -104,6 +104,7 @@ final class MockWishlistService: WishlistServiceProtocol, @unchecked Sendable {
         var getProfileError: Error?
         var getProfileErrorsById: [String: Error] = [:]
         var requestedProfileIds: [String] = []
+        var getProfileGate: AsyncGate?
     }
     // `getProfile` runs concurrently (see the class comment), so all of its state is locked.
     // @unchecked: `ProfileState` holds `Error` and `UserModel`, which aren't `Sendable`, but they are
@@ -128,7 +129,13 @@ final class MockWishlistService: WishlistServiceProtocol, @unchecked Sendable {
     var requestedProfileIds: [String] {
         profileState.withLockUnchecked { $0.requestedProfileIds }
     }
+    /// Holds every `getProfile` call in flight until the test opens it.
+    var getProfileGate: AsyncGate? {
+        get { profileState.withLockUnchecked { $0.getProfileGate } }
+        set { profileState.withLockUnchecked { $0.getProfileGate = newValue } }
+    }
     func getProfile(id: String) async throws -> UserModel {
+        if let gate = getProfileGate { try await gate.wait() }
         let outcome: Result<UserModel, Error> = profileState.withLockUnchecked { state in
             state.requestedProfileIds.append(id)
             if let error = state.getProfileError { return .failure(error) }

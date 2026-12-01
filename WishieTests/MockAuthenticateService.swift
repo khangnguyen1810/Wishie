@@ -15,6 +15,9 @@ final class MockAuthenticateService: AuthenticateServiceProtocol {
     var userToReturn: UserModel? = nil
     var getUserInfoError: Error? = nil
     var getUserInfoDelay: Duration? = nil
+    /// Holds `getUserInfo()` in flight until the test opens it.
+    var getUserInfoGate: AsyncGate? = nil
+    private(set) var getUserInfoCallCount = 0
 
     func signUp(_ request: SignUpRequest) async throws -> AuthSession {
         try signUpResult.get()
@@ -31,6 +34,8 @@ final class MockAuthenticateService: AuthenticateServiceProtocol {
     func logout() async throws {
     }
     func getUserInfo() async throws -> UserModel? {
+        getUserInfoCallCount += 1
+        if let getUserInfoGate { try await getUserInfoGate.wait() }
         if let getUserInfoDelay { try await Task.sleep(for: getUserInfoDelay) }
         if let getUserInfoError { throw getUserInfoError }
         return userToReturn

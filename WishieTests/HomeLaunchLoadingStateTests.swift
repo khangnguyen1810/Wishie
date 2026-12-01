@@ -39,14 +39,16 @@ extension UserDefaultsSharingTests {
             signIn()
             defer { signOut() }
             let service = MockWishlistService()
-            service.getUserWishlistsDelay = .milliseconds(300)
+            let gate = AsyncGate()
+            service.getUserWishlistsGate = gate
             let viewModel = HomeViewModel(service: service)
 
             let load = Task { await viewModel.getListWishlist() }
-            try await Task.sleep(for: .milliseconds(100))
+            await gate.waitUntilEntered()
             let stateMidway = viewModel.loadState
             let isGettingListMidway = viewModel.isGettingList
             let showedEmptyMidway = showsEmptyState(viewModel)
+            gate.open()
             await load.value
 
             #expect(stateMidway == .loading)
@@ -63,7 +65,8 @@ extension UserDefaultsSharingTests {
 
             let authService = MockAuthenticateService()
             authService.userToReturn = UserModel(dictionary: ["firstName": "Me"])
-            authService.getUserInfoDelay = .milliseconds(400)
+            let profileGate = AsyncGate()
+            authService.getUserInfoGate = profileGate
             let authViewModel = AuthViewModel(
                 authService: authService,
                 sessionStore: SessionStore(keychain: InMemoryKeychain()),
@@ -71,14 +74,16 @@ extension UserDefaultsSharingTests {
             )
             let wishlistService = MockWishlistService()
             wishlistService.wishlistsResult = .success([ownedWishlist])
-            wishlistService.getUserWishlistsDelay = .milliseconds(100)
             wishlistService.profilesById = ["me": UserModel(dictionary: ["firstName": "Me"])]
             let homeViewModel = HomeViewModel(service: wishlistService)
 
             let profileLoad = Task { @MainActor in await authViewModel.getUserInfo() }
+            await profileGate.waitUntilEntered()
             let showedEmptyBeforeListLoad = showsEmptyState(homeViewModel)
+            // The profile request stays in flight until the list has loaded.
             await homeViewModel.getListWishlist()
             let profileStillLoading = authViewModel.userInfo.firstName != "Me"
+            profileGate.open()
             await profileLoad.value
 
             #expect(!showedEmptyBeforeListLoad)
@@ -161,11 +166,12 @@ extension UserDefaultsSharingTests {
             signIn()
             defer { signOut() }
             let service = MockWishlistService()
-            service.getUserWishlistsDelay = .milliseconds(300)
+            let gate = AsyncGate()
+            service.getUserWishlistsGate = gate
             let viewModel = HomeViewModel(service: service)
 
             let load = Task { await viewModel.getListWishlist() }
-            try await Task.sleep(for: .milliseconds(50))
+            await gate.waitUntilEntered()
             load.cancel()
             await load.value
 
@@ -185,12 +191,14 @@ extension UserDefaultsSharingTests {
             let viewModel = HomeViewModel(service: service)
             await viewModel.getListWishlist()
 
-            service.getUserWishlistsDelay = .milliseconds(200)
+            let gate = AsyncGate()
+            service.getUserWishlistsGate = gate
             service.wishlistsResult = .failure(WishieError.server(statusCode: 500, message: "Offline", code: nil))
             let refresh = Task { await viewModel.getListWishlist(showLoading: false) }
-            try await Task.sleep(for: .milliseconds(80))
+            await gate.waitUntilEntered()
             let stateMidway = viewModel.loadState
             let isGettingListMidway = viewModel.isGettingList
+            gate.open()
             await refresh.value
 
             #expect(stateMidway == .loaded)
@@ -214,5 +222,6 @@ extension UserDefaultsSharingTests {
             #expect(viewModel.isGettingList == false)
             #expect(showsEmptyState(viewModel))
         }
+
     }
 }

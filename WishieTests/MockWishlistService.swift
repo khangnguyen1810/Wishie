@@ -91,8 +91,12 @@ final class MockWishlistService: WishlistServiceProtocol, @unchecked Sendable {
     }
 
     var wishlistsResult: Result<[WishlistModel], WishieError> = .success([])
+    /// Simulates a slow `GET /wishlists`. `Task.sleep` throws `CancellationError` when the caller
+    /// is cancelled, the same way Alamofire fails a cancelled request.
+    var getUserWishlistsDelay: Duration?
     func getUserWishlists() async throws -> [WishlistModel] {
-        try wishlistsResult.get()
+        if let getUserWishlistsDelay { try await Task.sleep(for: getUserWishlistsDelay) }
+        return try wishlistsResult.get()
     }
 
     private struct ProfileState {

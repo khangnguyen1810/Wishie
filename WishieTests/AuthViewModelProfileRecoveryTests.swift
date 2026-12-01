@@ -70,5 +70,23 @@ extension UserDefaultsSharingTests {
             #expect(service.getUserInfoCallCount == callsAfterLoad)
         }
 
+        /// Home reports an expired session here; it must end the session like `getUserInfo()` does.
+        @Test func handleSessionExpiredLogsOutAndClearsStoredSession() async throws {
+            defer { UserDefaults.standard.removeObject(forKey: WishieConstants.userIdKey) }
+            let service = MockAuthenticateService()
+            service.userToReturn = profile(firstName: "Me")
+            let sessionStore = SessionStore(keychain: InMemoryKeychain())
+            await sessionStore.save(AuthSession(accessToken: "a", refreshToken: "r", userId: "u1", email: "me@example.com"))
+            let viewModel = try makeViewModel(service, sessionStore: sessionStore)
+            // Let the launch checkToken() land first so it can't race the logout below.
+            try await waitUntil { viewModel.userInfo.firstName == "Me" }
+            try #require(viewModel.isLoggedIn)
+
+            await viewModel.handleSessionExpired()
+
+            #expect(viewModel.isLoggedIn == false)
+            #expect(await sessionStore.current() == nil)
+            #expect(UserDefaults.standard.string(forKey: WishieConstants.userIdKey) == nil)
+        }
     }
 }

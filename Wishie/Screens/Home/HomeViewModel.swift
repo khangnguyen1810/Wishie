@@ -51,6 +51,9 @@ class HomeViewModel: ObservableObject {
         didSet { isShowError = !errorMessage.isEmpty }
     }
     @Published var isShowError: Bool = false
+    /// Set when a load found the session expired. Home hands this to `AuthViewModel` to log out:
+    /// retrying can't fix it, so it is never shown as a load failure.
+    @Published private(set) var isSessionExpired = false
     private var service: WishlistServiceProtocol
 
     init(service: WishlistServiceProtocol = WishlistService()) {
@@ -91,14 +94,19 @@ class HomeViewModel: ObservableObject {
                 restoreStateAfterCancellation(stateBeforeLoad)
                 return
             }
+            if let wishieError = error as? WishieError, wishieError == .sessionExpired {
+                restoreStateAfterCancellation(stateBeforeLoad)
+                isSessionExpired = true
+                return
+            }
             errorMessage = (error as? WishieError)?.errorDescription ?? error.localizedDescription
             // Lists that loaded before stay on screen; only a never-loaded Home switches to failed.
             if loadState != .loaded { loadState = .failed }
         }
     }
 
-    /// A cancelled load says nothing about the lists, so undo our own `.loading` without
-    /// overwriting a state another load already settled.
+    /// A cancelled (or session-expired) load says nothing about the lists, so undo our own
+    /// `.loading` without overwriting a state another load already settled.
     private func restoreStateAfterCancellation(_ previous: HomeListLoadState) {
         guard loadState == .loading else { return }
         loadState = previous

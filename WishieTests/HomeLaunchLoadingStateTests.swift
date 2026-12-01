@@ -360,5 +360,40 @@ extension UserDefaultsSharingTests {
             #expect(viewModel.isGettingList == false)
         }
 
+        // MARK: - Session expired
+
+        /// An expired session can't be fixed by "Try again": Home must hand off to logout instead of
+        /// showing the failed screen or a network error.
+        @Test func sessionExpiredOnFirstLoadAsksToLogOutInsteadOfFailing() async {
+            signIn()
+            defer { signOut() }
+            let service = MockWishlistService()
+            service.wishlistsResult = .failure(.sessionExpired)
+            let viewModel = HomeViewModel(service: service)
+
+            await viewModel.getListWishlist()
+
+            #expect(viewModel.isSessionExpired)
+            #expect(viewModel.loadState != .failed)
+            #expect(viewModel.errorMessage.isEmpty)
+            #expect(viewModel.isShowError == false)
+            #expect(viewModel.isGettingList == false)
+        }
+
+        @Test func sessionExpiredOnRefreshAsksToLogOutWithoutErrorDialog() async {
+            signIn()
+            defer { signOut() }
+            let service = MockWishlistService()
+            service.wishlistsResult = .success([ownedWishlist])
+            let viewModel = HomeViewModel(service: service)
+            await viewModel.getListWishlist()
+
+            service.wishlistsResult = .failure(.sessionExpired)
+            await viewModel.getListWishlist(showLoading: false)
+
+            #expect(viewModel.isSessionExpired)
+            #expect(viewModel.loadState == .loaded)
+            #expect(viewModel.isShowError == false)
+        }
     }
 }

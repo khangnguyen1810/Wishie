@@ -175,6 +175,10 @@ struct HomeView: View {
                 // flag because Home usually appears before that load has failed.
                 await authViewModel.reloadProfileIfLoadFailed()
             }
+            .task(id: homeViewModel.isSessionExpired) {
+                guard homeViewModel.isSessionExpired else { return }
+                await authViewModel.handleSessionExpired()
+            }
             .onAppear {
                 homeAppeared = true
             }

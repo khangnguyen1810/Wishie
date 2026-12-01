@@ -88,14 +88,13 @@ final class AuthViewModel: ObservableObject {
     /// Clears the persisted session and flips the view model back to a logged-out state.
     /// Shared by `checkToken()` (startup token validation) and `getUserInfo()` (mid-session
     /// `sessionExpired` detection) so both paths respond to an invalid/expired session the same way.
+    @MainActor
     private func clearSessionAndLogOut() async {
         await sessionStore.clear()
-        await MainActor.run {
-            self.isLoggedIn = false
-            self.profileCache.clear()
-            self.hasProfileLoadFailed = false
-            UserDefaults.standard.removeObject(forKey: self.userid)
-        }
+        isLoggedIn = false
+        profileCache.clear()
+        hasProfileLoadFailed = false
+        UserDefaults.standard.removeObject(forKey: userid)
     }
 
     func login(email: String, password: String) {
@@ -216,6 +215,13 @@ final class AuthViewModel: ObservableObject {
     func reloadProfileIfLoadFailed() async {
         guard hasProfileLoadFailed else { return }
         await getUserInfo()
+    }
+
+    /// For screens whose own requests found the session expired: log out the same way a
+    /// `sessionExpired` profile load does.
+    @MainActor
+    func handleSessionExpired() async {
+        await clearSessionAndLogOut()
     }
 
     func forgotPassword() {

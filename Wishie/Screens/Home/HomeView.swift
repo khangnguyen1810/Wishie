@@ -165,10 +165,15 @@ struct HomeView: View {
                 }
             }
             .task {
-                // The profile is already loaded by the time Home appears: checkToken() refreshes it
-                // at launch, and login/sign-up/Google Sign-In fetch it right after signing in.
-                // Waiting on it here only delayed the list.
+                // Not awaited before the list: checkToken() (launch) and login/sign-up/Google
+                // Sign-In already load the profile, so waiting on it here only delayed the list.
                 await homeViewModel.getListWishlist()
+            }
+            .task(id: authViewModel.hasProfileLoadFailed) {
+                // Runs alongside the list load. Retries only a failed profile load after sign-in,
+                // which would otherwise leave the profile empty for the whole session. Keyed on the
+                // flag because Home usually appears before that load has failed.
+                await authViewModel.reloadProfileIfLoadFailed()
             }
             .onAppear {
                 homeAppeared = true
@@ -241,6 +246,8 @@ struct HomeView: View {
     /// Pull-to-refresh. Runs in an unstructured Task so SwiftUI cancelling the refreshable
     /// action doesn't propagate into the network request.
     private func refreshList() async {
+        // Not awaited: a profile retry must not hold up the list or the refresh indicator.
+        Task { await authViewModel.reloadProfileIfLoadFailed() }
         await Task { await homeViewModel.getListWishlist(showLoading: false) }.value
     }
 

@@ -33,6 +33,9 @@ final class AuthViewModel: ObservableObject {
     @Published var isSentEmail: Bool = false
     @Published var forgotenEmail: String = ""
     @Published var userInfoError: String = ""
+    /// Set when the profile load after sign-in failed for a reason other than an expired session
+    /// (e.g. briefly offline), so Home can retry it instead of showing an empty profile all session.
+    @Published private(set) var hasProfileLoadFailed = false
 
     init(authService: AuthenticateServiceProtocol = AuthenticateService(), sessionStore: SessionStore = .shared, profileCache: UserProfileCaching = UserProfileCache()) {
         self.authService = authService
@@ -90,6 +93,7 @@ final class AuthViewModel: ObservableObject {
         await MainActor.run {
             self.isLoggedIn = false
             self.profileCache.clear()
+            self.hasProfileLoadFailed = false
             UserDefaults.standard.removeObject(forKey: self.userid)
         }
     }
@@ -183,6 +187,7 @@ final class AuthViewModel: ObservableObject {
                 self.userInfo = UserModel()
                 self.profileCache.clear()
                 self.userInfoError = ""
+                self.hasProfileLoadFailed = false
                 self.isShowProgress = false
             }
         }
@@ -193,13 +198,24 @@ final class AuthViewModel: ObservableObject {
         do {
             guard let result = try await authService.getUserInfo() else { return }
             self.userInfo = result
+            self.userInfoError = ""
+            self.hasProfileLoadFailed = false
         } catch {
             if let apiError = error as? WishieError, apiError == .sessionExpired {
                 await clearSessionAndLogOut()
             } else {
                 self.userInfoError = error.localizedDescription
+                self.hasProfileLoadFailed = true
             }
         }
+    }
+
+    /// Called by Home. Only refetches after a failed load, so a normal launch doesn't request
+    /// `/profiles/me` twice (checkToken() or sign-in already loaded it).
+    @MainActor
+    func reloadProfileIfLoadFailed() async {
+        guard hasProfileLoadFailed else { return }
+        await getUserInfo()
     }
 
     func forgotPassword() {

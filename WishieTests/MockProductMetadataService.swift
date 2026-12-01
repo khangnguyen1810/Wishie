@@ -2,7 +2,9 @@ import Foundation
 import UIKit
 @testable import Wishie
 
-final class MockProductMetadataService: ProductMetadataServiceProtocol {
+// @unchecked: test double with mutable recording state. Each test owns its instance and only
+// reads it after awaiting the call under test, so the accesses never overlap.
+final class MockProductMetadataService: ProductMetadataServiceProtocol, @unchecked Sendable {
     /// Map of URL -> result. Missing URL or `.failure` simulates a dead/invalid link.
     var results: [String: Result<ProductMetadata, Error>] = [:]
 

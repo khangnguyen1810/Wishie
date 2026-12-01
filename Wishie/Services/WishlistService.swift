@@ -8,7 +8,7 @@
 import Foundation
 import FirebaseFirestore
 
-protocol WishlistServiceProtocol {
+protocol WishlistServiceProtocol: Sendable {
     func createWishlist(wishList: WishlistModel) async throws -> WishlistModel
     func upload(wishlistId: String, image: UIImage) async throws -> String
     func getWishlist(by id: String) async throws -> Result<WishlistModel, WishieError>
@@ -69,8 +69,10 @@ extension WishlistServiceProtocol {
     }
 }
 
-class WishlistService: WishlistServiceProtocol {
-    private let db = Firestore.firestore()
+final class WishlistService: WishlistServiceProtocol {
+    /// Looked up on use rather than stored: `Firestore` isn't `Sendable`, and `firestore()` returns
+    /// the same shared instance every time.
+    private var db: Firestore { Firestore.firestore() }
     private let apiService: APIServiceProtocol
 
     init(apiService: APIServiceProtocol = APIService()) {

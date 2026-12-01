@@ -14,7 +14,9 @@ final class FakeListenerRegistration: NSObject, ListenerRegistration {
     func remove() {}
 }
 
-final class MockWishlistService: WishlistServiceProtocol {
+// @unchecked: test double with mutable recording state. Each test owns its instance and only
+// reads it after awaiting the call under test, so the accesses never overlap.
+final class MockWishlistService: WishlistServiceProtocol, @unchecked Sendable {
     // MARK: - upload
     var uploadResult: Result<String, WishieError> = .success("https://uploaded.example.com/img.jpg")
     private(set) var uploadCallCount = 0

@@ -1,7 +1,7 @@
 import Alamofire
 import Foundation
 
-protocol APIServiceProtocol {
+protocol APIServiceProtocol: Sendable {
     func send<T: Decodable>(_ route: APIRoute) async throws -> T
 }
 

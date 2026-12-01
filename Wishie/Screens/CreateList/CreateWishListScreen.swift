@@ -48,7 +48,7 @@ struct CreateWishListScreen: View {
     private var stepContent: some View {
         switch step {
         case .basics:
-            CreateWishlistPage1()
+            CreateBasicsStep()
         case .gifts:
             CreateWishlistPage2()
         case .vibe:

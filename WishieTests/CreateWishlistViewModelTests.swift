@@ -141,6 +141,51 @@ struct CreateWishlistFlowTests {
         #expect(CreateWishlistStep.vibe.primaryActionTitle == "Create wishlist")
     }
 
+    // MARK: - Due date
+
+    private func day(_ year: Int, _ month: Int, _ day: Int) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day))!
+    }
+
+    @Test func defaultDueDateIsTheOneWeekChip() {
+        #expect(makeViewModel().selectedQuickPick == .oneWeek)
+    }
+
+    @Test func oneMonthChipMovesTheDateAMonthOut() {
+        let viewModel = makeViewModel()
+        viewModel.applyQuickPick(.oneMonth)
+        #expect(calendar.isDate(viewModel.dueDate, inSameDayAs: day(2027, 1, 1)))
+        #expect(viewModel.selectedQuickPick == .oneMonth)
+    }
+
+    @Test func oneWeekChipMovesTheDateBack() {
+        let viewModel = makeViewModel()
+        viewModel.applyQuickPick(.oneMonth)
+        viewModel.applyQuickPick(.oneWeek)
+        #expect(calendar.isDate(viewModel.dueDate, inSameDayAs: day(2026, 12, 8)))
+    }
+
+    @Test func anyOtherDateSelectsThePickADateChip() {
+        let viewModel = makeViewModel()
+        viewModel.dueDate = day(2026, 12, 25)
+        #expect(viewModel.selectedQuickPick == .custom)
+        viewModel.applyQuickPick(.custom)
+        #expect(calendar.isDate(viewModel.dueDate, inSameDayAs: day(2026, 12, 25)), "Pick a date opens the sheet, it doesn't move the date")
+    }
+
+    @Test func dueDateRowTextReadsLikeTheSpec() {
+        let viewModel = makeViewModel()
+        viewModel.dueDate = day(2026, 12, 25)
+        #expect(viewModel.dueDateText.title == "Fri, 25 Dec 2026")
+        #expect(viewModel.dueDateText.month == "DEC")
+        #expect(viewModel.dueDateText.day == "25")
+        #expect(viewModel.dueDateText.countdown == "24 days left")
+    }
+
+    @Test func quickPickTitles() {
+        #expect(DueDateQuickPick.allCases.map(\.title) == ["In 1 week", "In 1 month", "Pick a date"])
+    }
+
     // MARK: - Draft
 
     @Test func draftCarriesTheFormAndTheTheme() {

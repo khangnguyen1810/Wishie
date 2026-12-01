@@ -32,6 +32,11 @@ struct HomeCardSummary {
             }
         }
 
+        /// One-line wording outside the card, e.g. under the Create due-date row: "24 days left".
+        var relativeText: String {
+            caption.isEmpty ? value : "\(value) \(caption)"
+        }
+
         /// Trailing label on a compact card.
         var short: String {
             switch self {

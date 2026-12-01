@@ -58,6 +58,40 @@ enum CreateWishlistStep: Int, CaseIterable, Comparable {
     var previous: Self? { Self(rawValue: rawValue - 1) }
 }
 
+/// Quick due-date chips under the date row.
+enum DueDateQuickPick: CaseIterable {
+    case oneWeek
+    case oneMonth
+    /// "Pick a date": opens the calendar sheet.
+    case custom
+
+    var title: String {
+        switch self {
+        case .oneWeek: "In 1 week"
+        case .oneMonth: "In 1 month"
+        case .custom: "Pick a date"
+        }
+    }
+
+    /// The date the chip stands for, counted from the start of `today`. `nil` for `.custom`.
+    func date(from today: Date, calendar: Calendar) -> Date? {
+        let start = calendar.startOfDay(for: today)
+        switch self {
+        case .oneWeek: return calendar.date(byAdding: .day, value: 7, to: start)
+        case .oneMonth: return calendar.date(byAdding: .month, value: 1, to: start)
+        case .custom: return nil
+        }
+    }
+}
+
+/// What the due-date row shows: "DEC" / "25" in the calendar tile, "Fri, 25 Dec 2026", "24 days left".
+struct DueDateText: Equatable {
+    let month: String
+    let day: String
+    let title: String
+    let countdown: String
+}
+
 @MainActor
 final class CreateWishlistViewModel: ObservableObject {
     static let descriptionLimit = 200
@@ -96,7 +130,53 @@ final class CreateWishlistViewModel: ObservableObject {
         self.now = now
         // A week out by default: defaulting to today made accidental "Today!" lists.
         let today = calendar.startOfDay(for: now())
-        self.dueDate = calendar.date(byAdding: .day, value: 7, to: today) ?? today
+        self.dueDate = DueDateQuickPick.oneWeek.date(from: today, calendar: calendar) ?? today
+        self.titleFormatter = Self.formatter("EEE, d MMM yyyy", calendar: calendar)
+        self.monthFormatter = Self.formatter("MMM", calendar: calendar)
+        self.dayFormatter = Self.formatter("d", calendar: calendar)
+    }
+
+    // MARK: - Due date
+
+    private let titleFormatter: DateFormatter
+    private let monthFormatter: DateFormatter
+    private let dayFormatter: DateFormatter
+
+    private static func formatter(_ format: String, calendar: Calendar) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = format
+        return formatter
+    }
+
+    /// Earliest date the calendar sheet allows.
+    var today: Date { calendar.startOfDay(for: now()) }
+
+    var selectedQuickPick: DueDateQuickPick {
+        let match = DueDateQuickPick.allCases.first { pick in
+            guard let date = pick.date(from: now(), calendar: calendar) else { return false }
+            return calendar.isDate(date, inSameDayAs: dueDate)
+        }
+        return match ?? .custom
+    }
+
+    /// Sets the date for the week/month chips; `.custom` leaves it for the calendar sheet.
+    func applyQuickPick(_ pick: DueDateQuickPick) {
+        guard let date = pick.date(from: now(), calendar: calendar) else { return }
+        dueDate = date
+    }
+
+    var dueDateText: DueDateText {
+        let countdown = HomeCardSummary(wishlist: draftWishlist(userId: ""), currentUserId: nil)
+            .countdown(today: now(), calendar: calendar)
+        return DueDateText(
+            month: monthFormatter.string(from: dueDate).uppercased(),
+            day: dayFormatter.string(from: dueDate),
+            title: titleFormatter.string(from: dueDate),
+            countdown: countdown.relativeText
+        )
     }
 
     // MARK: - Steps

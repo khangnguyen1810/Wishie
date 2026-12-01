@@ -136,8 +136,8 @@ struct HomeView: View {
                     CreateWishListScreen(path: $path)
                 case .scanQRCode:
                     ScanQRScreen(path: $path)
-                case .createSuccess(wishListId: let id):
-                    CreateWishlistSuccessScreen(path: $path, wishlistId: id)
+                case .createSuccess(wishlist: let wishlist):
+                    CreateWishlistSuccessScreen(path: $path, wishlist: wishlist)
                 case .qrCodeScreen(wishlistId: let id):
                     WishlistQRCodeView(wishlistId: id)
                 case .wishListInfoScreen(let preview):

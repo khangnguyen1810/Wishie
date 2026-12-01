@@ -150,7 +150,7 @@ struct CreateWishListScreen: View {
             do {
                 let wishlist = try await createWishlistViewModel.saveItem()
                 creating = false
-                path.append(Route.createSuccess(wishListId: wishlist.id))
+                path.append(Route.createSuccess(wishlist: createWishlistViewModel.successWishlist(from: wishlist)))
             } catch {
                 creating = false
                 errorMessage = (error as? WishieError)?.errorDescription ?? error.localizedDescription

@@ -285,6 +285,31 @@ final class CreateWishlistViewModel: ObservableObject {
         return created
     }
 
+    /// The card on the success screen. The create response has no top-wish flag (it is set right
+    /// after) and no photo URLs for gifts whose photos were uploaded separately, so those come
+    /// from the draft. If the response omits gifts entirely, the draft gifts stand in.
+    func successWishlist(from saved: WishlistModel) -> WishlistModel {
+        var card = saved
+        if card.themeColor == nil {
+            card.themeColor = selectedTheme.rawValue
+        }
+        guard !saved.items.isEmpty else {
+            card.items = items
+            return card
+        }
+        let draftById = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        card.items = saved.items.map { item in
+            guard let draft = draftById[item.id] else { return item }
+            var item = item
+            if item.localImage == nil && (item.image ?? "").isEmpty {
+                item.localImage = draft.localImage
+            }
+            item.isMostDesired = draft.isMostDesired
+            return item
+        }
+        return card
+    }
+
     private static let logger = Logger(subsystem: "Wishie", category: "CreateWishlist")
 
     /// `POST /wishlists` has no top-wish field, so the star is set with the existing endpoint once

@@ -1,6 +1,7 @@
 // WishieTests/CreateWishlistViewModelTests.swift
 import Testing
 import Foundation
+import UIKit
 @testable import Wishie
 
 extension UserDefaultsSharingTests {
@@ -312,6 +313,34 @@ struct CreateWishlistFlowTests {
         viewModel.selectedTheme = .mint
         viewModel.dueDate = calendar.date(from: DateComponents(year: 2026, month: 12, day: 25))!
         #expect(viewModel.previewAccessibilityLabel == "Preview: Khang's farewell, Mint, 25 December")
+    }
+
+    // MARK: - Success card
+
+    @Test func successCardKeepsLocalPhotosTheServerHasNotReturnedYet() {
+        let viewModel = makeViewModel()
+        let photo = UIImage()
+        viewModel.items = [WishlistItem(id: "a", name: "Book", isMostDesired: true, localImage: photo)]
+        let saved = WishlistModel(id: "w1", name: "Birthday", items: [WishlistItem(id: "a", name: "Book")], themeColor: "mint", userCreateId: "u1")
+
+        let card = viewModel.successWishlist(from: saved)
+
+        #expect(card.id == "w1")
+        #expect(card.themeColor == "mint")
+        #expect(card.items.first?.localImage === photo)
+        #expect(card.items.first?.isMostDesired == true, "the star is set after create, so the response may not carry it")
+    }
+
+    @Test func successCardFallsBackToDraftGiftsWhenTheResponseHasNone() {
+        let viewModel = makeViewModel()
+        viewModel.selectedTheme = .grape
+        viewModel.items = [WishlistItem(id: "a", name: "Book"), WishlistItem(id: "b", name: "Lamp")]
+        let saved = WishlistModel(id: "w1", name: "Birthday", userCreateId: "u1")
+
+        let card = viewModel.successWishlist(from: saved)
+
+        #expect(card.items.map(\.id) == ["a", "b"])
+        #expect(card.themeColor == "grape")
     }
 
     @Test func descriptionIsCappedAtTwoHundredCharacters() {

@@ -8,21 +8,138 @@
 import Foundation
 import UIKit
 
-class CreateWishlistViewModel: ObservableObject {
+/// The three steps of Create: Basics → Gifts → Vibe.
+enum CreateWishlistStep: Int, CaseIterable, Comparable {
+    case basics
+    case gifts
+    case vibe
+
+    static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+
+    var number: Int { rawValue + 1 }
+
+    var title: String {
+        switch self {
+        case .basics: "Basics"
+        case .gifts: "Gifts"
+        case .vibe: "Vibe"
+        }
+    }
+
+    var progressLabel: String { "Step \(number) of \(Self.allCases.count)" }
+
+    var accessibilityProgress: String { "\(progressLabel), \(title)" }
+
+    var headline: String {
+        switch self {
+        case .basics: "What's the occasion?"
+        case .gifts: "Add gift ideas"
+        case .vibe: "Pick a vibe"
+        }
+    }
+
+    func subtitle(hasItems: Bool) -> String {
+        switch self {
+        case .basics: "Give your wishlist a name and a date."
+        case .gifts: hasItems ? "Photos and prices help friends pick." : "Start with the one you want most."
+        case .vibe: "This is how it shows on your Home."
+        }
+    }
+
+    var primaryActionTitle: String {
+        switch self {
+        case .basics: "Next: add gifts"
+        case .gifts: "Next: pick a vibe"
+        case .vibe: "Create wishlist"
+        }
+    }
+
+    var next: Self? { Self(rawValue: rawValue + 1) }
+    var previous: Self? { Self(rawValue: rawValue - 1) }
+}
+
+@MainActor
+final class CreateWishlistViewModel: ObservableObject {
+    static let descriptionLimit = 200
+
+    @Published var step: CreateWishlistStep = .basics
     @Published var name: String = ""
-    @Published var description: String = ""
-    @Published var dueDate: Date = Date()
+    @Published var description: String = "" {
+        didSet {
+            // Assigning inside didSet does not re-trigger the observer.
+            if description.count > Self.descriptionLimit {
+                description = WishieCharacterCounter.clamp(description, to: Self.descriptionLimit)
+            }
+        }
+    }
+    @Published var dueDate: Date
     @Published var items: [WishlistItem] = []
-    @Published var selectedTheme: GradientTheme?
+    /// Preselected so `themeColor` is never nil and Create is never blocked.
+    @Published var selectedTheme: GradientTheme = .coral
     @Published var isFetchingMetadata: Bool = false
     @Published var metadataFetchError: String? = nil
-    private var createWishListService: WishlistServiceProtocol
-    private var productMetadataService: ProductMetadataServiceProtocol
 
-    init(createWishListService: WishlistServiceProtocol = WishlistService(), productMetadataService: ProductMetadataServiceProtocol = ProductMetadataService()) {
+    private let createWishListService: WishlistServiceProtocol
+    private let productMetadataService: ProductMetadataServiceProtocol
+    let calendar: Calendar
+    private let now: () -> Date
+
+    init(
+        createWishListService: WishlistServiceProtocol = WishlistService(),
+        productMetadataService: ProductMetadataServiceProtocol = ProductMetadataService(),
+        calendar: Calendar = .current,
+        now: @escaping () -> Date = Date.init
+    ) {
         self.createWishListService = createWishListService
         self.productMetadataService = productMetadataService
+        self.calendar = calendar
+        self.now = now
+        // A week out by default: defaulting to today made accidental "Today!" lists.
+        let today = calendar.startOfDay(for: now())
+        self.dueDate = calendar.date(byAdding: .day, value: 7, to: today) ?? today
     }
+
+    // MARK: - Steps
+
+    var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var isPrimaryActionEnabled: Bool {
+        step == .basics ? !trimmedName.isEmpty : true
+    }
+
+    /// Moves to the next step. Returns `false` when the current step blocks it or there is none
+    /// (the last step creates the wishlist instead).
+    @discardableResult
+    func goToNextStep() -> Bool {
+        guard isPrimaryActionEnabled, let next = step.next else { return false }
+        step = next
+        return true
+    }
+
+    /// Moves back one step. Returns `false` on the first step, where the screen dismisses instead.
+    @discardableResult
+    func goToPreviousStep() -> Bool {
+        guard let previous = step.previous else { return false }
+        step = previous
+        return true
+    }
+
+    // MARK: - Draft and save
+
+    /// The wishlist as it will be created; also feeds the step-3 Home card preview.
+    func draftWishlist(userId: String) -> WishlistModel {
+        WishlistModel(
+            name: trimmedName,
+            description: description,
+            dueDate: dueDate,
+            items: items,
+            themeColor: selectedTheme.rawValue,
+            userCreateId: userId,
+            members: [userId: .owner],
+            ownerName: ""
+        )
+    }
+
     func saveItem() async throws -> WishlistModel {
         guard let userId = UserDefaults.standard.string(forKey: WishieConstants.userIdKey) else {
             throw NSError(
@@ -31,17 +148,11 @@ class CreateWishlistViewModel: ObservableObject {
                 userInfo: [NSLocalizedDescriptionKey: "User not logged in"]
             )
         }
-        let wishList = WishlistModel(
-            name: name,
-            description: description,
-            dueDate: dueDate,
-            items: items,
-            themeColor: selectedTheme?.rawValue,
-            userCreateId: userId, ownerName: "")
-        return try await createWishListService.createWishlist(wishList: wishList)
+        return try await createWishListService.createWishlist(wishList: draftWishlist(userId: userId))
     }
 
-    @MainActor
+    // MARK: - Product links
+
     func fetchProductMetadata(from urlString: String) async -> Result<ProductMetadata, Error> {
         isFetchingMetadata = true
         metadataFetchError = nil
@@ -68,4 +179,3 @@ class CreateWishlistViewModel: ObservableObject {
         items.append(item)
     }
 }
-

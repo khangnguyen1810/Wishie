@@ -20,6 +20,7 @@ extension UserDefaultsSharingTests {
 
             #expect(result.id == "w1")
             #expect(mockService.lastCreatedWishlist?.name == "Birthday")
+            #expect(mockService.lastCreatedWishlist?.themeColor == "coral", "the preselected theme is sent")
         }
 
         @Test func saveItemThrowsWhenTheServiceFails() async throws {
@@ -51,5 +52,117 @@ extension UserDefaultsSharingTests {
                 #expect(mockService.lastCreatedWishlist == nil)
             }
         }
+    }
+}
+
+/// Flow state of the Create screen that never reads `UserDefaults`.
+@MainActor
+@Suite
+struct CreateWishlistFlowTests {
+    private let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Ho_Chi_Minh")!
+        return calendar
+    }()
+    private var now: Date {
+        calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 15, minute: 30))!
+    }
+
+    private func makeViewModel() -> CreateWishlistViewModel {
+        let now = now
+        return CreateWishlistViewModel(
+            createWishListService: MockWishlistService(),
+            productMetadataService: MockProductMetadataService(),
+            calendar: calendar,
+            now: { now }
+        )
+    }
+
+    // MARK: - Defaults
+
+    @Test func themeIsPreselectedSoCreateIsNeverBlocked() {
+        #expect(makeViewModel().selectedTheme == .coral)
+    }
+
+    @Test func dueDateDefaultsToOneWeekFromToday() {
+        let viewModel = makeViewModel()
+        let expected = calendar.date(from: DateComponents(year: 2026, month: 12, day: 8))!
+        #expect(calendar.isDate(viewModel.dueDate, inSameDayAs: expected))
+    }
+
+    @Test func flowStartsOnBasics() {
+        #expect(makeViewModel().step == .basics)
+    }
+
+    // MARK: - Steps
+
+    @Test func basicsNeedsANonBlankName() {
+        let viewModel = makeViewModel()
+        #expect(viewModel.isPrimaryActionEnabled == false)
+        viewModel.name = "   "
+        #expect(viewModel.isPrimaryActionEnabled == false)
+        viewModel.name = " Birthday "
+        #expect(viewModel.isPrimaryActionEnabled)
+    }
+
+    @Test func nextIsRefusedOnBasicsWithoutAName() {
+        let viewModel = makeViewModel()
+        #expect(viewModel.goToNextStep() == false)
+        #expect(viewModel.step == .basics)
+    }
+
+    @Test func nextWalksBasicsGiftsVibeThenStops() {
+        let viewModel = makeViewModel()
+        viewModel.name = "Birthday"
+        #expect(viewModel.goToNextStep())
+        #expect(viewModel.step == .gifts)
+        #expect(viewModel.isPrimaryActionEnabled, "gifts are optional")
+        #expect(viewModel.goToNextStep())
+        #expect(viewModel.step == .vibe)
+        #expect(viewModel.isPrimaryActionEnabled)
+        #expect(viewModel.goToNextStep() == false, "the last step creates instead of moving on")
+        #expect(viewModel.step == .vibe)
+    }
+
+    @Test func backReturnsFalseOnTheFirstStepSoTheScreenDismisses() {
+        let viewModel = makeViewModel()
+        viewModel.name = "Birthday"
+        viewModel.goToNextStep()
+        #expect(viewModel.goToPreviousStep())
+        #expect(viewModel.step == .basics)
+        #expect(viewModel.goToPreviousStep() == false)
+    }
+
+    @Test func stepCopyMatchesTheSpec() {
+        #expect(CreateWishlistStep.basics.progressLabel == "Step 1 of 3")
+        #expect(CreateWishlistStep.gifts.accessibilityProgress == "Step 2 of 3, Gifts")
+        #expect(CreateWishlistStep.basics.primaryActionTitle == "Next: add gifts")
+        #expect(CreateWishlistStep.gifts.primaryActionTitle == "Next: pick a vibe")
+        #expect(CreateWishlistStep.vibe.primaryActionTitle == "Create wishlist")
+    }
+
+    // MARK: - Draft
+
+    @Test func draftCarriesTheFormAndTheTheme() {
+        let viewModel = makeViewModel()
+        viewModel.name = "  Khang's farewell "
+        viewModel.description = "Bye"
+        viewModel.selectedTheme = .mint
+        viewModel.items = [WishlistItem(id: "a", name: "Switch")]
+
+        let draft = viewModel.draftWishlist(userId: "u1")
+
+        #expect(draft.name == "Khang's farewell")
+        #expect(draft.description == "Bye")
+        #expect(draft.themeColor == "mint")
+        #expect(draft.items.map(\.id) == ["a"])
+        #expect(draft.userCreateId == "u1")
+        #expect(draft.dueDate == viewModel.dueDate)
+    }
+
+    @Test func descriptionIsCappedAtTwoHundredCharacters() {
+        let viewModel = makeViewModel()
+        viewModel.description = String(repeating: "a", count: 250)
+        #expect(viewModel.description.count == CreateWishlistViewModel.descriptionLimit)
     }
 }

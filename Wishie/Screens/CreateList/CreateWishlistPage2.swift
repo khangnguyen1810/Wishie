@@ -12,51 +12,22 @@ struct CreateWishlistPage2: View {
     @State private var showAddItemOptionSheet: Bool = false
     @State private var showPasteLinkSheet: Bool = false
     @State private var showSuggestGiftsSheet: Bool = false
-    @State private var keyboardHeight: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Add your gift ideas")
-                .font(.wishies(.bold, 18))
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text("Photos and details help friends pick the perfect gift.")
-                .font(.wishies(.regular, 14))
-                .foregroundStyle(.black.opacity(0.65))
-                .frame(maxWidth: .infinity, alignment: .leading)
-            List {
-                ForEach($createWishlistViewModel.items) { $item in
-                    WishlistItemCard(item: $item)
-                        .environmentObject(createWishlistViewModel)
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.lightYellow1)
-                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                }
-                .onDelete { indexSet in
-                    createWishlistViewModel.items.remove(atOffsets: indexSet)
-                }
-                HStack(spacing: 10) {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.system(size: 18))
-                        .foregroundStyle(.wishiePink)
-                    Text("Add another gift")
-                        .font(.wishies(.bold, 15))
-                        .foregroundStyle(.wishiePink)
-                }
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.vertical, 8)
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.lightYellow1)
-                .onTapGesture {
-                    showAddItemOptionSheet = true
-                }
-                .padding(.bottom, 100)
+            ForEach($createWishlistViewModel.items) { $item in
+                WishlistItemCard(item: $item)
             }
-            .listStyle(.plain)
-            .scrollIndicators(.hidden)
-            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: keyboardHeight) }
-            .scrollDismissesKeyboard(.interactively)
+            Button {
+                showAddItemOptionSheet = true
+            } label: {
+                Label("Add another gift", systemImage: "plus.circle.fill")
+                    .font(.wishies(.bold, 15))
+                    .foregroundStyle(Color.obInk)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.plain)
         }
-        .keyboardHeight($keyboardHeight)
         .sheet(isPresented: $showAddItemOptionSheet) {
             AddItemOptionSheet(
                 onPasteLink: {

@@ -22,6 +22,7 @@ struct HomeLoadFailedState: View {
                 Text("We couldn't load your wishlists")
                     .font(.wishiesDisplay(.extraBold, 24))
                     .foregroundStyle(Color.obInk)
+                    .accessibilityAddTraits(.isHeader)
                 Text("Check your connection, then try again.")
                     .font(.wishies(.regular, 15))
                     .foregroundStyle(HomePalette.bodyText)

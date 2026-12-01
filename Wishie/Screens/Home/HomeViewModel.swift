@@ -40,7 +40,7 @@ enum HomeListLoadState: Equatable, Sendable {
 }
 
 @MainActor
-class HomeViewModel: ObservableObject {
+final class HomeViewModel: ObservableObject {
     @Published var myWishlists: [(WishlistModel, UserModel)] = []
     @Published var myFriendWishlists: [(WishlistModel, UserModel)] = []
     /// Drives the full-screen loading overlay. Separate from `loadState` because pull-to-refresh

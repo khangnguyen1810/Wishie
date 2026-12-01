@@ -148,4 +148,13 @@ struct HomeCardSummaryTests {
         #expect(HomeCardSummary.Countdown.today.relativeText == "Today!")
         #expect(HomeCardSummary.Countdown.past.relativeText == "Past")
     }
+
+    // MARK: - Draft (Create preview)
+
+    @Test func draftStatusCountsGiftsBecauseNobodyHasPickedYet() {
+        #expect(HomeCardSummary(wishlist: wishlist(items: []), currentUserId: "me").draftStatusText == "No gifts yet")
+        #expect(HomeCardSummary(wishlist: wishlist(items: [WishlistItem()]), currentUserId: "me").draftStatusText == "1 gift")
+        let three = [WishlistItem(), WishlistItem(), WishlistItem()]
+        #expect(HomeCardSummary(wishlist: wishlist(items: three), currentUserId: "me").draftStatusText == "3 gifts")
+    }
 }

@@ -82,6 +82,15 @@ struct HomeCardSummary {
         return isOwnList ? "\(picked) of \(total) picked" : "\(total - picked) of \(total) still free"
     }
 
+    /// Footer status of a list that isn't saved yet (Create preview): nobody can have picked anything.
+    var draftStatusText: String {
+        switch wishlist.items.count {
+        case 0: return "No gifts yet"
+        case 1: return "1 gift"
+        case let count: return "\(count) gifts"
+        }
+    }
+
     func countdown(today: Date = Date(), calendar: Calendar = .current) -> Countdown {
         let days = Self.daysBetween(today, wishlist.dueDate, calendar: calendar)
         if days > 0 { return .daysLeft(days) }

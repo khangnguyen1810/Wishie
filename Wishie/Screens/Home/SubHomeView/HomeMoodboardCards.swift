@@ -30,6 +30,8 @@ struct HomeFeaturedCard: View {
     let owner: UserModel
     let isOwnList: Bool
     let currentUserId: String?
+    /// Create's preview of an unsaved list: the footer counts gifts instead of picks.
+    var isDraft: Bool = false
 
     private var summary: HomeCardSummary { HomeCardSummary(wishlist: wishlist, currentUserId: currentUserId) }
     private var theme: GradientTheme { wishlist.theme }
@@ -166,7 +168,7 @@ struct HomeFeaturedCard: View {
                 Text(wishlist.name)
                     .font(.wishiesDisplay(.extraBold, 26))
                     .lineLimit(1)
-                Text("\(HomeCardDate.long.string(from: wishlist.dueDate)) · \(summary.statusText(isOwnList: isOwnList))")
+                Text("\(HomeCardDate.long.string(from: wishlist.dueDate)) · \(isDraft ? summary.draftStatusText : summary.statusText(isOwnList: isOwnList))")
                     .font(.wishies(.bold, 14))
                     .lineLimit(1)
             }

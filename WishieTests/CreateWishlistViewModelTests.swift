@@ -306,6 +306,14 @@ struct CreateWishlistFlowTests {
         #expect(draft.dueDate == viewModel.dueDate)
     }
 
+    @Test func previewLabelNamesListThemeAndDate() {
+        let viewModel = makeViewModel()
+        viewModel.name = "Khang's farewell"
+        viewModel.selectedTheme = .mint
+        viewModel.dueDate = calendar.date(from: DateComponents(year: 2026, month: 12, day: 25))!
+        #expect(viewModel.previewAccessibilityLabel == "Preview: Khang's farewell, Mint, 25 December")
+    }
+
     @Test func descriptionIsCappedAtTwoHundredCharacters() {
         let viewModel = makeViewModel()
         viewModel.description = String(repeating: "a", count: 250)

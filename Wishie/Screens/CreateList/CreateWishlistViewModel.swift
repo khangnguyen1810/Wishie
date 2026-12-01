@@ -151,6 +151,7 @@ final class CreateWishlistViewModel: ObservableObject {
         self.titleFormatter = Self.formatter("EEE, d MMM yyyy", calendar: calendar)
         self.monthFormatter = Self.formatter("MMM", calendar: calendar)
         self.dayFormatter = Self.formatter("d", calendar: calendar)
+        self.spokenDateFormatter = Self.formatter("d MMMM", calendar: calendar)
     }
 
     // MARK: - Due date
@@ -158,6 +159,12 @@ final class CreateWishlistViewModel: ObservableObject {
     private let titleFormatter: DateFormatter
     private let monthFormatter: DateFormatter
     private let dayFormatter: DateFormatter
+    private let spokenDateFormatter: DateFormatter
+
+    /// VoiceOver label of the step-3 card: "Preview: Khang's farewell, Mint, 25 December".
+    var previewAccessibilityLabel: String {
+        "Preview: \(trimmedName), \(selectedTheme.displayName), \(spokenDateFormatter.string(from: dueDate))"
+    }
 
     private static func formatter(_ format: String, calendar: Calendar) -> DateFormatter {
         let formatter = DateFormatter()

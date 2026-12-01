@@ -69,7 +69,7 @@ struct CreateWishListScreen: View {
         case .gifts:
             CreateGiftsStep(sheet: $giftSheet)
         case .vibe:
-            CreateWishlistPage3()
+            CreateVibeStep()
         }
     }
 

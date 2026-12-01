@@ -39,6 +39,53 @@ extension UserDefaultsSharingTests {
             }
         }
 
+        @Test func saveItemMarksTheTopWishOnTheCreatedList() async throws {
+            UserDefaults.standard.set("u1", forKey: WishieConstants.userIdKey)
+            defer { UserDefaults.standard.removeObject(forKey: WishieConstants.userIdKey) }
+            let mockService = MockWishlistService()
+            mockService.createWishlistResult = .success(WishlistModel(id: "w1", name: "Birthday", userCreateId: "u1"))
+            let viewModel = CreateWishlistViewModel(createWishListService: mockService)
+            viewModel.name = "Birthday"
+            viewModel.items = [WishlistItem(id: "a", name: "Book"), WishlistItem(id: "b", name: "Switch")]
+            viewModel.toggleTopWish(itemId: "b")
+
+            _ = try await viewModel.saveItem()
+
+            #expect(mockService.setMostDesiredCalls.count == 1)
+            #expect(mockService.setMostDesiredCalls.first?.wishlistId == "w1")
+            #expect(mockService.setMostDesiredCalls.first?.itemId == "b")
+            #expect(mockService.setMostDesiredCalls.first?.isMostDesired == true)
+        }
+
+        @Test func saveItemSkipsTheTopWishCallWithoutATopWish() async throws {
+            UserDefaults.standard.set("u1", forKey: WishieConstants.userIdKey)
+            defer { UserDefaults.standard.removeObject(forKey: WishieConstants.userIdKey) }
+            let mockService = MockWishlistService()
+            let viewModel = CreateWishlistViewModel(createWishListService: mockService)
+            viewModel.name = "Birthday"
+            viewModel.items = [WishlistItem(id: "a", name: "Book")]
+
+            _ = try await viewModel.saveItem()
+
+            #expect(mockService.setMostDesiredCalls.isEmpty)
+        }
+
+        @Test func aFailedTopWishCallStillReturnsTheCreatedList() async throws {
+            UserDefaults.standard.set("u1", forKey: WishieConstants.userIdKey)
+            defer { UserDefaults.standard.removeObject(forKey: WishieConstants.userIdKey) }
+            let mockService = MockWishlistService()
+            mockService.createWishlistResult = .success(WishlistModel(id: "w1", name: "Birthday", userCreateId: "u1"))
+            mockService.setMostDesiredFailure = .transport("offline")
+            let viewModel = CreateWishlistViewModel(createWishListService: mockService)
+            viewModel.name = "Birthday"
+            viewModel.items = [WishlistItem(id: "a", name: "Book")]
+            viewModel.toggleTopWish(itemId: "a")
+
+            let result = try await viewModel.saveItem()
+
+            #expect(result.id == "w1", "the list exists; only the star is lost")
+        }
+
         @Test func saveItemThrowsWhenNoUserIsLoggedIn() async throws {
             UserDefaults.standard.removeObject(forKey: WishieConstants.userIdKey)
             let mockService = MockWishlistService()
@@ -184,6 +231,60 @@ struct CreateWishlistFlowTests {
 
     @Test func quickPickTitles() {
         #expect(DueDateQuickPick.allCases.map(\.title) == ["In 1 week", "In 1 month", "Pick a date"])
+    }
+
+    // MARK: - Gifts
+
+    @Test func toggleTopWishKeepsAtMostOne() {
+        let viewModel = makeViewModel()
+        viewModel.items = [WishlistItem(id: "a"), WishlistItem(id: "b")]
+        viewModel.toggleTopWish(itemId: "a")
+        viewModel.toggleTopWish(itemId: "b")
+        #expect(viewModel.items.filter(\.isMostDesired).map(\.id) == ["b"])
+        viewModel.toggleTopWish(itemId: "b")
+        #expect(viewModel.items.contains(where: \.isMostDesired) == false)
+    }
+
+    @Test func savingANewGiftAppendsIt() {
+        let viewModel = makeViewModel()
+        viewModel.items = [WishlistItem(id: "a", name: "Book")]
+        viewModel.saveGift(WishlistItem(id: "b", name: "Switch"))
+        #expect(viewModel.items.map(\.id) == ["a", "b"])
+    }
+
+    @Test func savingAnExistingGiftReplacesItInPlace() {
+        let viewModel = makeViewModel()
+        viewModel.items = [WishlistItem(id: "a", name: "Book"), WishlistItem(id: "b", name: "Switch")]
+        viewModel.saveGift(WishlistItem(id: "a", name: "Kindle"))
+        #expect(viewModel.items.map(\.name) == ["Kindle", "Switch"])
+    }
+
+    @Test func savingAGiftAsTopWishClearsTheOldOne() {
+        let viewModel = makeViewModel()
+        viewModel.items = [WishlistItem(id: "a", isMostDesired: true), WishlistItem(id: "b")]
+        viewModel.saveGift(WishlistItem(id: "b", name: "Switch", isMostDesired: true))
+        #expect(viewModel.items.filter(\.isMostDesired).map(\.id) == ["b"])
+    }
+
+    @Test func savingAGiftWithABlankNameIsRefused() {
+        let viewModel = makeViewModel()
+        #expect(viewModel.saveGift(WishlistItem(id: "a", name: "  ")) == false)
+        #expect(viewModel.items.isEmpty)
+    }
+
+    @Test func deleteGiftRemovesIt() {
+        let viewModel = makeViewModel()
+        viewModel.items = [WishlistItem(id: "a"), WishlistItem(id: "b")]
+        viewModel.deleteGift(itemId: "a")
+        #expect(viewModel.items.map(\.id) == ["b"])
+    }
+
+    @Test func giftCaptionShowsPriceAndShopHost() {
+        #expect(GiftCaption.text(price: "đ1,390,000", link: "https://www.herogame.vn/switch-2") == "đ1,390,000 · herogame.vn")
+        #expect(GiftCaption.text(price: nil, link: "") == "No price yet")
+        #expect(GiftCaption.text(price: "  ", link: "not a link") == "No price yet")
+        #expect(GiftCaption.text(price: nil, link: "https://tiki.vn/p/1") == "No price yet · tiki.vn")
+        #expect(GiftCaption.text(price: "$20", link: "") == "$20")
     }
 
     // MARK: - Draft

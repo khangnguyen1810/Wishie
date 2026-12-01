@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import OSLog
 import UIKit
 
 /// The three steps of Create: Basics → Gifts → Vibe.
@@ -90,6 +91,22 @@ struct DueDateText: Equatable {
     let day: String
     let title: String
     let countdown: String
+}
+
+/// Second line of a gift row: "đ1,390,000 · herogame.vn", or "No price yet".
+enum GiftCaption {
+    static func text(price: String?, link: String) -> String {
+        let trimmedPrice = price?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let priceText = trimmedPrice.isEmpty ? "No price yet" : trimmedPrice
+        guard let host = shopHost(from: link) else { return priceText }
+        return "\(priceText) · \(host)"
+    }
+
+    private static func shopHost(from link: String) -> String? {
+        guard let host = URL(string: link.trimmingCharacters(in: .whitespacesAndNewlines))?.host(),
+              !host.isEmpty else { return nil }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
 }
 
 @MainActor
@@ -204,6 +221,34 @@ final class CreateWishlistViewModel: ObservableObject {
         return true
     }
 
+    // MARK: - Gifts
+
+    /// Stars or un-stars a gift as the top wish; at most one gift holds it (`MostDesiredRule`).
+    func toggleTopWish(itemId: String) {
+        guard let item = items.first(where: { $0.id == itemId }) else { return }
+        items = MostDesiredRule.apply(items: items, itemId: itemId, isMostDesired: !item.isMostDesired)
+    }
+
+    /// Adds a gift from the item editor, or replaces the one with the same id.
+    /// Returns `false` (and changes nothing) when the name is blank.
+    @discardableResult
+    func saveGift(_ gift: WishlistItem) -> Bool {
+        var gift = gift
+        gift.name = gift.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !gift.name.isEmpty else { return false }
+        if let index = items.firstIndex(where: { $0.id == gift.id }) {
+            items[index] = gift
+        } else {
+            items.append(gift)
+        }
+        items = MostDesiredRule.apply(items: items, itemId: gift.id, isMostDesired: gift.isMostDesired)
+        return true
+    }
+
+    func deleteGift(itemId: String) {
+        items.removeAll { $0.id == itemId }
+    }
+
     // MARK: - Draft and save
 
     /// The wishlist as it will be created; also feeds the step-3 Home card preview.
@@ -228,7 +273,30 @@ final class CreateWishlistViewModel: ObservableObject {
                 userInfo: [NSLocalizedDescriptionKey: "User not logged in"]
             )
         }
-        return try await createWishListService.createWishlist(wishList: draftWishlist(userId: userId))
+        let created = try await createWishListService.createWishlist(wishList: draftWishlist(userId: userId))
+        await markTopWish(on: created)
+        return created
+    }
+
+    private static let logger = Logger(subsystem: "Wishie", category: "CreateWishlist")
+
+    /// `POST /wishlists` has no top-wish field, so the star is set with the existing endpoint once
+    /// the list exists. A failure here doesn't undo the created list: the owner can star it again
+    /// from Detail, so it is logged rather than reported as "Couldn't create wishlist".
+    private func markTopWish(on created: WishlistModel) async {
+        guard let topWish = items.first(where: \.isMostDesired) else { return }
+        do {
+            let result = try await createWishListService.setMostDesired(
+                wishlistId: created.id,
+                itemId: topWish.id,
+                isMostDesired: true
+            )
+            if case .failure(let error) = result {
+                Self.logger.error("Top wish not saved for \(created.id, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            }
+        } catch {
+            Self.logger.error("Top wish not saved for \(created.id, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     // MARK: - Product links

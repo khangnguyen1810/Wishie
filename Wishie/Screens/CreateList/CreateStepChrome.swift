@@ -80,39 +80,72 @@ struct CircleIconButton: View {
 
 // MARK: - Step body
 
-/// Headline, subtitle and the step's content in a scroll view, with `dock` pinned under it.
-/// The dock sits in the safe-area inset so the last field or row can always scroll above it.
+/// Headline, subtitle and the step's content, with `dock` pinned under it. The dock sits in the
+/// safe-area inset so the last field or row can always scroll above it.
+///
+/// `.list` lays the content out as plain list rows instead of a scroll view, so rows can use
+/// `.swipeActions` (the Gifts step). Each top-level view of `content` becomes one row.
 struct CreateStepScaffold<Content: View, Dock: View>: View {
+    enum Container {
+        case scroll
+        case list
+    }
+
     let headline: String
     let subtitle: String
+    var container: Container = .scroll
     @ViewBuilder let content: Content
     @ViewBuilder let dock: Dock
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(headline)
-                    .font(.wishiesDisplay(.extraBold, 30))
-                    .foregroundStyle(Color.obInk)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                    .accessibilityAddTraits(.isHeader)
-                Text(subtitle)
-                    .font(.wishies(.medium, 15))
-                    .foregroundStyle(HomePalette.mutedText)
-                    .padding(.top, 4)
-                    .padding(.bottom, 20)
-                content
+        Group {
+            switch container {
+            case .scroll:
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        header
+                        content
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 8)
+                }
+            case .list:
+                List {
+                    Group {
+                        header
+                        content
+                    }
+                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .environment(\.defaultMinListRowHeight, 0)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
-            .padding(.bottom, 8)
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             CreateBottomDock { dock }
         }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(headline)
+                .font(.wishiesDisplay(.extraBold, 30))
+                .foregroundStyle(Color.obInk)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .accessibilityAddTraits(.isHeader)
+            Text(subtitle)
+                .font(.wishies(.medium, 15))
+                .foregroundStyle(HomePalette.mutedText)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.bottom, 20)
     }
 }
 

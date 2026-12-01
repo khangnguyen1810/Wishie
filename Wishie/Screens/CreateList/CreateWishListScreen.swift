@@ -11,11 +11,26 @@ import SwiftUI
 struct CreateWishListScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @StateObject private var createWishlistViewModel = CreateWishlistViewModel()
+    @StateObject private var createWishlistViewModel: CreateWishlistViewModel
     @Binding var path: NavigationPath
     @State private var errorMessage: String = ""
     @State private var showError: Bool = false
     @State private var creating: Bool = false
+    @State private var giftSheet: CreateGiftSheet?
+
+    // Two inits rather than a default argument: default-argument expressions are evaluated
+    // outside the main actor, where the view model can't be created.
+    @MainActor
+    init(path: Binding<NavigationPath>) {
+        self.init(path: path, viewModel: CreateWishlistViewModel())
+    }
+
+    /// Previews pass a filled-in view model; `StateObject` still creates it only once.
+    @MainActor
+    init(path: Binding<NavigationPath>, viewModel: @autoclosure @escaping () -> CreateWishlistViewModel) {
+        self._path = path
+        self._createWishlistViewModel = StateObject(wrappedValue: viewModel())
+    }
 
     private var step: CreateWishlistStep { createWishlistViewModel.step }
 
@@ -25,7 +40,8 @@ struct CreateWishListScreen: View {
             ZStack {
                 CreateStepScaffold(
                     headline: step.headline,
-                    subtitle: step.subtitle(hasItems: !createWishlistViewModel.items.isEmpty)
+                    subtitle: step.subtitle(hasItems: !createWishlistViewModel.items.isEmpty),
+                    container: step == .gifts ? .list : .scroll
                 ) {
                     stepContent
                 } dock: {
@@ -40,6 +56,7 @@ struct CreateWishListScreen: View {
         .navigationBarBackButtonHidden()
         .toolbar(.hidden, for: .navigationBar)
         .environmentObject(createWishlistViewModel)
+        .sheet(item: $giftSheet, content: giftSheetContent)
         .showFullScreenDialog($creating)
         .showDialogIfNeeded($showError, title: "Couldn't create wishlist", message: errorMessage)
     }
@@ -50,9 +67,34 @@ struct CreateWishListScreen: View {
         case .basics:
             CreateBasicsStep()
         case .gifts:
-            CreateWishlistPage2()
+            CreateGiftsStep(sheet: $giftSheet)
         case .vibe:
             CreateWishlistPage3()
+        }
+    }
+
+    @ViewBuilder
+    private func giftSheetContent(_ sheet: CreateGiftSheet) -> some View {
+        switch sheet {
+        case .pasteLink:
+            PasteLinkSheet()
+                .environmentObject(createWishlistViewModel)
+                .presentationDetents([.large])
+        case .editor(let item, let isNew):
+            ItemEditorSheet(
+                item: item,
+                isNew: isNew,
+                theme: createWishlistViewModel.selectedTheme,
+                onSave: { createWishlistViewModel.saveGift($0) },
+                onDelete: { createWishlistViewModel.deleteGift(itemId: item.id) }
+            )
+        case .suggestions:
+            GiftSuggestionsSheet(
+                existingItemNames: GiftSuggestionInputBuilder.existingItemNames(from: createWishlistViewModel.items)
+            ) { item in
+                createWishlistViewModel.saveGift(item)
+            }
+            .presentationDetents([.large])
         }
     }
 

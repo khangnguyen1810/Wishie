@@ -144,8 +144,14 @@ final class MockWishlistService: WishlistServiceProtocol {
         .success(true)
     }
 
+    // MARK: - setMostDesired
+    var setMostDesiredFailure: WishieError?
+    private(set) var setMostDesiredCalls: [(wishlistId: String, itemId: String, isMostDesired: Bool)] = []
+
     func setMostDesired(wishlistId: String, itemId: String, isMostDesired: Bool) async throws -> Result<WishlistItemResponse, WishieError> {
-        .success(
+        setMostDesiredCalls.append((wishlistId, itemId, isMostDesired))
+        if let setMostDesiredFailure { return .failure(setMostDesiredFailure) }
+        return .success(
             WishlistItemResponse(
                 id: itemId,
                 wishlistId: wishlistId,

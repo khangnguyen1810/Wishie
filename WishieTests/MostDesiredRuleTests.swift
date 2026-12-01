@@ -54,4 +54,21 @@ struct MostDesiredRuleTests {
         #expect(result.count == 4)
         #expect(isMostDesired(result, "b") == true)
     }
+
+    // MARK: - WishlistItem values (Create flow, before the list exists on the server)
+
+    private func gifts() -> [WishlistItem] {
+        [WishlistItem(id: "a", isMostDesired: true), WishlistItem(id: "b"), WishlistItem(id: "c")]
+    }
+
+    @Test func markingAGiftClearsThePreviousTopWish() {
+        let result = MostDesiredRule.apply(items: gifts(), itemId: "c", isMostDesired: true)
+        #expect(result.filter(\.isMostDesired).map(\.id) == ["c"])
+        #expect(result.map(\.id) == ["a", "b", "c"], "order is kept")
+    }
+
+    @Test func unmarkingAGiftLeavesNoTopWish() {
+        let result = MostDesiredRule.apply(items: gifts(), itemId: "a", isMostDesired: false)
+        #expect(result.contains(where: \.isMostDesired) == false)
+    }
 }

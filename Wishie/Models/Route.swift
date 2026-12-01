@@ -10,7 +10,8 @@ import Foundation
 enum Route: Hashable {
     case createNew
     case scanQRCode
-    case createSuccess(wishListId: String)
+    /// Carries the created list so the success screen can show its card without a refetch.
+    case createSuccess(wishlist: WishlistModel)
     case qrCodeScreen(wishlistId: String)
     case wishListInfoScreen(preview: WishlistJoinPreview)
     case wishListDetailScreen(wishlistId: String, isFromInfo: Bool)

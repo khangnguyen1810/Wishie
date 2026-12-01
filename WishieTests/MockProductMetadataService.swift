@@ -2,7 +2,10 @@ import Foundation
 import UIKit
 @testable import Wishie
 
-final class MockProductMetadataService: ProductMetadataServiceProtocol {
+// @unchecked: `results` is mutable, but tests set it up before the code under test runs and
+// `fetchMetadata` only reads it, so concurrent calls (e.g. GiftSuggestionViewModel fetching
+// several links at once) never race with a write.
+final class MockProductMetadataService: ProductMetadataServiceProtocol, @unchecked Sendable {
     /// Map of URL -> result. Missing URL or `.failure` simulates a dead/invalid link.
     var results: [String: Result<ProductMetadata, Error>] = [:]
 

@@ -2,7 +2,9 @@
 import Foundation
 @testable import Wishie
 
-final class StubAPIService: APIServiceProtocol {
+// @unchecked: test double with mutable recording state. Each test owns its instance and only
+// reads it after awaiting the call under test, so the accesses never overlap.
+final class StubAPIService: APIServiceProtocol, @unchecked Sendable {
     var sendResults: [Any] = []
     private(set) var sentRoutes: [APIRoute] = []
 

@@ -1,20 +1,20 @@
 import Foundation
 
-protocol ProductMetadataServiceProtocol {
+protocol ProductMetadataServiceProtocol: Sendable {
     func fetchMetadata(from urlString: String) async throws -> ProductMetadata
 }
 
-class ProductMetadataService: ProductMetadataServiceProtocol {
+final class ProductMetadataService: ProductMetadataServiceProtocol {
 
-    private let makeLinkPresentationExtractor: @MainActor () -> MetadataExtracting
-    private let makeWebViewExtractor: @MainActor () -> MetadataExtracting
+    private let makeLinkPresentationExtractor: @MainActor @Sendable () -> MetadataExtracting
+    private let makeWebViewExtractor: @MainActor @Sendable () -> MetadataExtracting
 
     /// Extractors are built per extraction rather than injected as instances:
     /// both hold state for the duration of one extraction, and callers such as
     /// `GiftSuggestionViewModel` fetch several links concurrently.
     init(
-        makeLinkPresentationExtractor: @escaping @MainActor () -> MetadataExtracting = { LinkPresentationMetadataExtractor() },
-        makeWebViewExtractor: @escaping @MainActor () -> MetadataExtracting = { WebViewMetadataExtractor() }
+        makeLinkPresentationExtractor: @escaping @MainActor @Sendable () -> MetadataExtracting = { LinkPresentationMetadataExtractor() },
+        makeWebViewExtractor: @escaping @MainActor @Sendable () -> MetadataExtracting = { WebViewMetadataExtractor() }
     ) {
         self.makeLinkPresentationExtractor = makeLinkPresentationExtractor
         self.makeWebViewExtractor = makeWebViewExtractor

@@ -24,4 +24,21 @@ enum MostDesiredRule {
             return item
         }
     }
+
+    /// Same rule on in-memory gifts, used while a wishlist is still being created.
+    static func apply(
+        items: [WishlistItem],
+        itemId: String,
+        isMostDesired: Bool
+    ) -> [WishlistItem] {
+        items.map { item in
+            var item = item
+            if item.id == itemId {
+                item.isMostDesired = isMostDesired
+            } else if isMostDesired {
+                item.isMostDesired = false
+            }
+            return item
+        }
+    }
 }

@@ -19,6 +19,12 @@ extension Font {
     static func wishies(_ weight: WishieFont, _ size: CGFloat) -> Font {
         return .custom(weight.rawValue, size: size)
     }
+
+    /// For SF Symbols: a custom font scales with Dynamic Type like the text next to it, where
+    /// `.system(size:)` stays fixed. `weight` sets the symbol's stroke weight.
+    static func wishiesSymbol(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        .custom(WishieFont.regular.rawValue, size: size).weight(weight)
+    }
 }
 
 enum WishieDisplayFont: String {

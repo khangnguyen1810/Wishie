@@ -139,4 +139,22 @@ struct HomeCardSummaryTests {
         let mine = [wishlist(id: "a", due: 3), wishlist(id: "b", due: 4)]
         #expect(HomeCardSummary.subtitle(isMyList: false, mine: mine, friends: [], today: today, calendar: calendar) == "2 wishlists coming up")
     }
+
+    // MARK: - Countdown wording outside the card
+
+    @Test func countdownRelativeTextJoinsValueAndCaption() {
+        #expect(HomeCardSummary.Countdown.daysLeft(24).relativeText == "24 days left")
+        #expect(HomeCardSummary.Countdown.daysLeft(1).relativeText == "1 day left")
+        #expect(HomeCardSummary.Countdown.today.relativeText == "Today!")
+        #expect(HomeCardSummary.Countdown.past.relativeText == "Past")
+    }
+
+    // MARK: - Draft (Create preview)
+
+    @Test func draftStatusCountsGiftsBecauseNobodyHasPickedYet() {
+        #expect(HomeCardSummary(wishlist: wishlist(items: []), currentUserId: "me").draftStatusText == "No gifts yet")
+        #expect(HomeCardSummary(wishlist: wishlist(items: [WishlistItem()]), currentUserId: "me").draftStatusText == "1 gift")
+        let three = [WishlistItem(), WishlistItem(), WishlistItem()]
+        #expect(HomeCardSummary(wishlist: wishlist(items: three), currentUserId: "me").draftStatusText == "3 gifts")
+    }
 }

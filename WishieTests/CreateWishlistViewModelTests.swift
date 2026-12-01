@@ -87,6 +87,41 @@ extension UserDefaultsSharingTests {
             #expect(result.id == "w1", "the list exists; only the star is lost")
         }
 
+        @Test func aFailedTopWishCallLeavesTheSuccessCardWithoutATopWish() async throws {
+            UserDefaults.standard.set("u1", forKey: WishieConstants.userIdKey)
+            defer { UserDefaults.standard.removeObject(forKey: WishieConstants.userIdKey) }
+            let mockService = MockWishlistService()
+            mockService.createWishlistResult = .success(
+                WishlistModel(id: "w1", name: "Birthday", items: [WishlistItem(id: "a", name: "Book")], userCreateId: "u1")
+            )
+            mockService.setMostDesiredFailure = .transport("offline")
+            let viewModel = CreateWishlistViewModel(createWishListService: mockService)
+            viewModel.name = "Birthday"
+            viewModel.items = [WishlistItem(id: "a", name: "Book")]
+            viewModel.toggleTopWish(itemId: "a")
+
+            let card = viewModel.successWishlist(from: try await viewModel.saveItem())
+
+            #expect(card.items.contains(where: \.isMostDesired) == false, "the star wasn't saved, so the card must not show it")
+        }
+
+        @Test func aSavedTopWishShowsOnTheSuccessCard() async throws {
+            UserDefaults.standard.set("u1", forKey: WishieConstants.userIdKey)
+            defer { UserDefaults.standard.removeObject(forKey: WishieConstants.userIdKey) }
+            let mockService = MockWishlistService()
+            mockService.createWishlistResult = .success(
+                WishlistModel(id: "w1", name: "Birthday", items: [WishlistItem(id: "a", name: "Book"), WishlistItem(id: "b", name: "Lamp")], userCreateId: "u1")
+            )
+            let viewModel = CreateWishlistViewModel(createWishListService: mockService)
+            viewModel.name = "Birthday"
+            viewModel.items = [WishlistItem(id: "a", name: "Book"), WishlistItem(id: "b", name: "Lamp")]
+            viewModel.toggleTopWish(itemId: "b")
+
+            let card = viewModel.successWishlist(from: try await viewModel.saveItem())
+
+            #expect(card.items.filter(\.isMostDesired).map(\.id) == ["b"])
+        }
+
         @Test func saveItemThrowsWhenNoUserIsLoggedIn() async throws {
             UserDefaults.standard.removeObject(forKey: WishieConstants.userIdKey)
             let mockService = MockWishlistService()
@@ -328,7 +363,6 @@ struct CreateWishlistFlowTests {
         #expect(card.id == "w1")
         #expect(card.themeColor == "mint")
         #expect(card.items.first?.localImage === photo)
-        #expect(card.items.first?.isMostDesired == true, "the star is set after create, so the response may not carry it")
     }
 
     @Test func successCardFallsBackToDraftGiftsWhenTheResponseHasNone() {

@@ -130,6 +130,8 @@ final class CreateWishlistViewModel: ObservableObject {
     @Published var isFetchingMetadata: Bool = false
     @Published var metadataFetchError: String? = nil
 
+    /// The gift whose star `setMostDesired` actually saved, so the success card shows only that.
+    private var savedTopWishId: String?
     private let createWishListService: WishlistServiceProtocol
     private let productMetadataService: ProductMetadataServiceProtocol
     let calendar: Calendar
@@ -281,20 +283,30 @@ final class CreateWishlistViewModel: ObservableObject {
             )
         }
         let created = try await createWishListService.createWishlist(wishList: draftWishlist(userId: userId))
-        await markTopWish(on: created)
+        let topWish = items.first(where: \.isMostDesired)
+        if let topWish, await markTopWish(topWish, on: created) {
+            savedTopWishId = topWish.id
+        } else {
+            savedTopWishId = nil
+        }
         return created
     }
 
     /// The card on the success screen. The create response has no top-wish flag (it is set right
-    /// after) and no photo URLs for gifts whose photos were uploaded separately, so those come
-    /// from the draft. If the response omits gifts entirely, the draft gifts stand in.
+    /// after, and only a star that saved is shown) and no photo URLs for gifts whose photos were
+    /// uploaded separately, so those come from the draft. If the response omits gifts entirely,
+    /// the draft gifts stand in.
     func successWishlist(from saved: WishlistModel) -> WishlistModel {
         var card = saved
         if card.themeColor == nil {
             card.themeColor = selectedTheme.rawValue
         }
         guard !saved.items.isEmpty else {
-            card.items = items
+            card.items = items.map { item in
+                var item = item
+                item.isMostDesired = item.id == savedTopWishId
+                return item
+            }
             return card
         }
         let draftById = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -304,7 +316,7 @@ final class CreateWishlistViewModel: ObservableObject {
             if item.localImage == nil && (item.image ?? "").isEmpty {
                 item.localImage = draft.localImage
             }
-            item.isMostDesired = draft.isMostDesired
+            item.isMostDesired = item.isMostDesired || item.id == savedTopWishId
             return item
         }
         return card
@@ -315,19 +327,24 @@ final class CreateWishlistViewModel: ObservableObject {
     /// `POST /wishlists` has no top-wish field, so the star is set with the existing endpoint once
     /// the list exists. A failure here doesn't undo the created list: the owner can star it again
     /// from Detail, so it is logged rather than reported as "Couldn't create wishlist".
-    private func markTopWish(on created: WishlistModel) async {
-        guard let topWish = items.first(where: \.isMostDesired) else { return }
+    /// Returns whether the star was saved.
+    private func markTopWish(_ topWish: WishlistItem, on created: WishlistModel) async -> Bool {
         do {
             let result = try await createWishListService.setMostDesired(
                 wishlistId: created.id,
                 itemId: topWish.id,
                 isMostDesired: true
             )
-            if case .failure(let error) = result {
+            switch result {
+            case .success:
+                return true
+            case .failure(let error):
                 Self.logger.error("Top wish not saved for \(created.id, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                return false
             }
         } catch {
             Self.logger.error("Top wish not saved for \(created.id, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return false
         }
     }
 

@@ -1,6 +1,7 @@
 // WishieTests/CreateWishlistViewModelTests.swift
 import Testing
 import Foundation
+import SwiftUI
 import UIKit
 @testable import Wishie
 
@@ -236,6 +237,62 @@ struct CreateWishlistFlowTests {
         viewModel.goToNextStep()
         #expect(viewModel.goBack() == .movedBack)
         #expect(viewModel.step == .basics)
+    }
+
+    // MARK: - Step direction (drives the slide transition)
+
+    @Test func flowStartsMovingForward() {
+        #expect(makeViewModel().stepDirection == .forward)
+    }
+
+    @Test func nextMovesForwardAndBackMovesBackward() {
+        let viewModel = makeViewModel()
+        viewModel.name = "Birthday"
+        viewModel.goToNextStep()
+        #expect(viewModel.stepDirection == .forward)
+        viewModel.goToNextStep()
+        #expect(viewModel.stepDirection == .forward)
+        #expect(viewModel.goBack() == .movedBack)
+        #expect(viewModel.stepDirection == .backward, "vibe → gifts slides in from the left")
+        #expect(viewModel.goBack() == .movedBack)
+        #expect(viewModel.stepDirection == .backward, "gifts → basics slides in from the left")
+        viewModel.goToNextStep()
+        #expect(viewModel.stepDirection == .forward)
+    }
+
+    @Test func refusedMovesKeepTheDirection() {
+        let viewModel = makeViewModel()
+        viewModel.name = "Birthday"
+        viewModel.goToNextStep()
+        _ = viewModel.goBack()
+        #expect(viewModel.goToPreviousStep() == false)
+        #expect(viewModel.stepDirection == .backward)
+        viewModel.name = ""
+        #expect(viewModel.goToNextStep() == false)
+        #expect(viewModel.stepDirection == .backward, "a blocked Next does not change the direction")
+    }
+
+    @Test func forwardSlidesInFromTheRightAndBackwardFromTheLeft() {
+        #expect(CreateWishlistStepDirection.forward.insertionEdge == .trailing)
+        #expect(CreateWishlistStepDirection.forward.removalEdge == .leading)
+        #expect(CreateWishlistStepDirection.backward.insertionEdge == .leading)
+        #expect(CreateWishlistStepDirection.backward.removalEdge == .trailing)
+    }
+
+    @Test(arguments: [
+        (TransitionPhase.identity, CreateWishlistStepDirection.forward, CGFloat(0)),
+        (.identity, .backward, 0),
+        (.willAppear, .forward, 1),
+        (.didDisappear, .forward, -1),
+        (.willAppear, .backward, -1),
+        (.didDisappear, .backward, 1)
+    ])
+    func slideOffsetSignMatchesPhaseAndDirection(
+        phase: TransitionPhase,
+        direction: CreateWishlistStepDirection,
+        expectedSign: CGFloat
+    ) {
+        #expect(CreateStepSlideTransition.offsetSign(phase: phase, direction: direction) == expectedSign)
     }
 
     @Test func stepCopyMatchesTheSpec() {

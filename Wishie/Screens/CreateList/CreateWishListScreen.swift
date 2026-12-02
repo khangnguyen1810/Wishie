@@ -124,13 +124,11 @@ struct CreateWishListScreen: View {
         }
     }
 
-    // Slides forward/back like a pager; Reduce Motion keeps only the cross-fade.
+    // Slides like a pager: Next brings the step in from the right, Back from the left.
+    // Reduce Motion keeps only the cross-fade.
     private var stepTransition: AnyTransition {
         guard !reduceMotion else { return .opacity }
-        return .asymmetric(
-            insertion: .move(edge: .trailing).combined(with: .opacity),
-            removal: .move(edge: .leading).combined(with: .opacity)
-        )
+        return AnyTransition(CreateStepSlideTransition(viewModel: createWishlistViewModel))
     }
 
     private var stepAnimation: Animation {
@@ -167,6 +165,46 @@ struct CreateWishListScreen: View {
                 showError = true
             }
         }
+    }
+}
+
+extension CreateWishlistStepDirection {
+    /// The edge the new step slides in from: Next brings it from the right, Back from the left.
+    var insertionEdge: HorizontalEdge {
+        self == .forward ? .trailing : .leading
+    }
+
+    /// The edge the old step leaves through, opposite to where the new one comes from.
+    var removalEdge: HorizontalEdge {
+        self == .forward ? .leading : .trailing
+    }
+}
+
+/// Pager slide between create steps.
+///
+/// It reads the direction from the view model each time a phase is applied instead of capturing
+/// it: SwiftUI animates a removed step with the transition from that step's last render, which
+/// still holds the previous direction, so a captured value would send the old step the wrong way.
+struct CreateStepSlideTransition: Transition {
+    let viewModel: CreateWishlistViewModel
+
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        let offsetSign = Self.offsetSign(phase: phase, direction: viewModel.stepDirection)
+        return content
+            .opacity(phase.isIdentity ? 1 : 0)
+            .visualEffect { effect, proxy in
+                effect.offset(x: offsetSign * proxy.size.width)
+            }
+    }
+
+    static func offsetSign(phase: TransitionPhase, direction: CreateWishlistStepDirection) -> CGFloat {
+        let edge: HorizontalEdge
+        switch phase {
+        case .identity: return 0
+        case .willAppear: edge = direction.insertionEdge
+        case .didDisappear: edge = direction.removalEdge
+        }
+        return edge == .trailing ? 1 : -1
     }
 }
 

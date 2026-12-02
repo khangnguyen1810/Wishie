@@ -59,6 +59,12 @@ enum CreateWishlistStep: Int, CaseIterable, Comparable {
     var previous: Self? { Self(rawValue: rawValue - 1) }
 }
 
+/// Which way the flow last moved, so the step pager slides the matching way.
+enum CreateWishlistStepDirection: Equatable {
+    case forward
+    case backward
+}
+
 /// Quick due-date chips under the date row.
 enum DueDateQuickPick: CaseIterable {
     case oneWeek
@@ -114,6 +120,8 @@ final class CreateWishlistViewModel: ObservableObject {
     static let descriptionLimit = 200
 
     @Published var step: CreateWishlistStep = .basics
+    /// Set together with `step`; the screen picks the slide edges from it.
+    @Published private(set) var stepDirection: CreateWishlistStepDirection = .forward
     @Published var name: String = ""
     @Published var description: String = "" {
         didSet {
@@ -218,6 +226,7 @@ final class CreateWishlistViewModel: ObservableObject {
     @discardableResult
     func goToNextStep() -> Bool {
         guard isPrimaryActionEnabled, let next = step.next else { return false }
+        stepDirection = .forward
         step = next
         return true
     }
@@ -226,6 +235,7 @@ final class CreateWishlistViewModel: ObservableObject {
     @discardableResult
     func goToPreviousStep() -> Bool {
         guard let previous = step.previous else { return false }
+        stepDirection = .backward
         step = previous
         return true
     }

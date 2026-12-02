@@ -279,6 +279,22 @@ struct CreateWishlistFlowTests {
         #expect(CreateWishlistStepDirection.backward.removalEdge == .trailing)
     }
 
+    @Test(arguments: [
+        (TransitionPhase.identity, CreateWishlistStepDirection.forward, CGFloat(0)),
+        (.identity, .backward, 0),
+        (.willAppear, .forward, 1),
+        (.didDisappear, .forward, -1),
+        (.willAppear, .backward, -1),
+        (.didDisappear, .backward, 1)
+    ])
+    func slideOffsetSignMatchesPhaseAndDirection(
+        phase: TransitionPhase,
+        direction: CreateWishlistStepDirection,
+        expectedSign: CGFloat
+    ) {
+        #expect(CreateStepSlideTransition.offsetSign(phase: phase, direction: direction) == expectedSign)
+    }
+
     @Test func stepCopyMatchesTheSpec() {
         #expect(CreateWishlistStep.basics.progressLabel == "Step 1 of 3")
         #expect(CreateWishlistStep.gifts.accessibilityProgress == "Step 2 of 3, Gifts")

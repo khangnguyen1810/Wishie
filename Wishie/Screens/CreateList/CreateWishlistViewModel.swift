@@ -119,7 +119,8 @@ enum GiftCaption {
 final class CreateWishlistViewModel: ObservableObject {
     static let descriptionLimit = 200
 
-    @Published var step: CreateWishlistStep = .basics
+    /// Moves only through `goToNextStep()` / `goToPreviousStep()`, which keep `stepDirection` in sync.
+    @Published private(set) var step: CreateWishlistStep = .basics
     /// Set together with `step`; the screen picks the slide edges from it.
     @Published private(set) var stepDirection: CreateWishlistStepDirection = .forward
     @Published var name: String = ""

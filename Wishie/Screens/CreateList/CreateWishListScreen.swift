@@ -185,7 +185,7 @@ extension CreateWishlistStepDirection {
 /// It reads the direction from the view model each time a phase is applied instead of capturing
 /// it: SwiftUI animates a removed step with the transition from that step's last render, which
 /// still holds the previous direction, so a captured value would send the old step the wrong way.
-private struct CreateStepSlideTransition: Transition {
+struct CreateStepSlideTransition: Transition {
     let viewModel: CreateWishlistViewModel
 
     func body(content: Content, phase: TransitionPhase) -> some View {
@@ -197,7 +197,7 @@ private struct CreateStepSlideTransition: Transition {
             }
     }
 
-    private static func offsetSign(phase: TransitionPhase, direction: CreateWishlistStepDirection) -> CGFloat {
+    static func offsetSign(phase: TransitionPhase, direction: CreateWishlistStepDirection) -> CGFloat {
         let edge: HorizontalEdge
         switch phase {
         case .identity: return 0

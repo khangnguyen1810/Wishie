@@ -68,37 +68,91 @@ actor SessionStore {
         generation += 1
     }
 
-    func refreshedSession(using refresher: @escaping @Sendable (String) async throws -> AuthSession) async throws -> AuthSession {
-        let startGeneration = generation
-        let task: Task<AuthSession, Error>
-        if let refreshTask {
-            task = refreshTask
-        } else {
-            guard let refreshToken = current()?.refreshToken else {
-                throw WishieError.sessionExpired
-            }
-            let newTask = Task<AuthSession, Error> {
-                try await refresher(refreshToken)
-            }
-            refreshTask = newTask
-            task = newTask
+    /// Exchanges a refresh token for a new session. Must throw `WishieError.unauthorized` (or a
+    /// 400/401/403 `.server` error) when the server rejects the refresh token; any other error is
+    /// treated as transient.
+    typealias Refresher = @Sendable (_ refreshToken: String) async throws -> AuthSession
+
+    /// How close to expiry an access token may be before it is refreshed ahead of a request. Covers
+    /// the request's own travel time and modest device clock skew.
+    static let refreshLeeway: TimeInterval = 60
+
+    /// The session to send a request with. Refreshes first when the access token has expired or is
+    /// about to, so the request never goes out with a token the server will reject with 401.
+    func validSession(using refresher: @escaping Refresher) async throws -> AuthSession {
+        guard let session = current() else {
+            throw WishieError.sessionExpired
         }
-        do {
-            let newSession = try await task.value
-            refreshTask = nil
-            // If clear() ran while we were suspended awaiting the refresh (e.g. the user logged
-            // out), do not resurrect the session by saving the now-stale refreshed tokens.
-            guard generation == startGeneration else {
-                throw WishieError.sessionExpired
+        guard session.needsRefresh(at: Date(), leeway: Self.refreshLeeway) else {
+            return session
+        }
+        return try await refreshedSession(rejectedAccessToken: session.accessToken, using: refresher)
+    }
+
+    /// Refreshes the session, sharing one in-flight refresh between all concurrent callers.
+    ///
+    /// Pass the access token the server just rejected: if it has already been replaced (another
+    /// request refreshed while this one was in flight) the current session is returned without a
+    /// second refresh. Supabase rotates the refresh token on every refresh, so extra refreshes are
+    /// not just slower, they also burn tokens.
+    ///
+    /// Only a rejected refresh token clears the session (`sessionExpired`). A transient failure
+    /// (offline, timeout, 5xx) keeps it and rethrows, so being offline never signs the user out.
+    func refreshedSession(rejectedAccessToken: String? = nil, using refresher: @escaping Refresher) async throws -> AuthSession {
+        if let refreshTask {
+            return try await refreshTask.value
+        }
+        guard let session = current() else {
+            throw WishieError.sessionExpired
+        }
+        if let rejectedAccessToken, session.accessToken != rejectedAccessToken {
+            return session
+        }
+        let startGeneration = generation
+        let refreshToken = session.refreshToken
+        // Inherits this actor's isolation, so the result is saved (or the session cleared) exactly
+        // once, here, before any joined caller resumes.
+        let task = Task<AuthSession, Error> {
+            do {
+                let newSession = try await refresher(refreshToken)
+                return try self.finishRefresh(startedAt: startGeneration, with: .success(newSession))
+            } catch {
+                return try self.finishRefresh(startedAt: startGeneration, with: .failure(error))
             }
+        }
+        refreshTask = task
+        return try await task.value
+    }
+
+    private func finishRefresh(startedAt startGeneration: Int, with result: Result<AuthSession, Error>) throws -> AuthSession {
+        // clear() ran while the refresh was in flight (e.g. the user logged out): don't resurrect
+        // the session, and leave any newer refresh task alone.
+        guard generation == startGeneration else {
+            throw WishieError.sessionExpired
+        }
+        refreshTask = nil
+        switch result {
+        case .success(let newSession):
             save(newSession)
             return newSession
-        } catch {
-            refreshTask = nil
-            if generation == startGeneration {
-                clear()
+        case .failure(let error):
+            guard Self.isRefreshTokenRejection(error) else {
+                throw WishieError(error)
             }
+            clear()
             throw WishieError.sessionExpired
+        }
+    }
+
+    private static func isRefreshTokenRejection(_ error: Error) -> Bool {
+        guard let error = error as? WishieError else { return false }
+        switch error {
+        case .unauthorized, .sessionExpired:
+            return true
+        case .server(let statusCode, _, _, _):
+            return [400, 401, 403].contains(statusCode)
+        case .invalidResponse, .transport, .unknown:
+            return false
         }
     }
 }

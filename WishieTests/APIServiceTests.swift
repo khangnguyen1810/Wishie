@@ -35,9 +35,9 @@ extension MockURLProtocolSharingTests {
 
     @Test func sendAttachesBearerTokenForAuthenticatedRoutes() async throws {
         struct Sample: Decodable { let value: String }
-        var capturedAuthHeader: String?
+        let capturedAuthHeader = Locked<String?>(nil)
         MockURLProtocol.requestHandler = { request in
-            capturedAuthHeader = request.value(forHTTPHeaderField: "Authorization")
+            capturedAuthHeader.set(request.value(forHTTPHeaderField: "Authorization"))
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
             return (response, Data(#"{"value":"ok"}"#.utf8))
         }
@@ -45,14 +45,14 @@ extension MockURLProtocolSharingTests {
 
         let _: Sample = try await service.send(.getProfile(id: "u1"))
 
-        #expect(capturedAuthHeader == "Bearer valid-token")
+        #expect(capturedAuthHeader.value == "Bearer valid-token")
     }
 
     @Test func sendDoesNotAttachBearerTokenForUnauthenticatedRoutes() async throws {
         struct Sample: Decodable { let value: String }
-        var capturedAuthHeader: String? = "not-yet-set"
+        let capturedAuthHeader = Locked<String?>("not-yet-set")
         MockURLProtocol.requestHandler = { request in
-            capturedAuthHeader = request.value(forHTTPHeaderField: "Authorization")
+            capturedAuthHeader.set(request.value(forHTTPHeaderField: "Authorization"))
             let response = HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: nil, headerFields: nil)!
             return (response, Data(#"{"value":"ok"}"#.utf8))
         }
@@ -60,7 +60,7 @@ extension MockURLProtocolSharingTests {
 
         let _: Sample = try await service.send(.login(email: "a@b.com", password: "pw"))
 
-        #expect(capturedAuthHeader == nil)
+        #expect(capturedAuthHeader.value == nil)
     }
 
     @Test func sendThrowsServerErrorWithDecodedMessage() async throws {
@@ -83,9 +83,9 @@ extension MockURLProtocolSharingTests {
     @Test func on401ItRefreshesThenRetriesTheOriginalRequestOnce() async throws {
         struct Sample: Decodable { let value: String }
         let keychain = seededKeychain(accessToken: "expired-token", refreshToken: "refresh-token")
-        var callCount = 0
+        let callCount = Locked(0)
         MockURLProtocol.requestHandler = { request in
-            callCount += 1
+            callCount.withLock { $0 += 1 }
             if request.url!.path == "/auth/refresh" {
                 let response = HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: nil, headerFields: nil)!
                 let body = Data(#"{"accessToken":"new-token","refreshToken":"new-refresh","userId":"user-1","email":"user@example.com"}"#.utf8)
@@ -105,7 +105,7 @@ extension MockURLProtocolSharingTests {
         let result: Sample = try await service.send(.getWishlists)
 
         #expect(result.value == "ok")
-        #expect(callCount == 3) // original 401 + refresh + retry
+        #expect(callCount.value == 3) // original 401 + refresh + retry
         let refreshed = await sessionStore.current()
         #expect(refreshed?.accessToken == "new-token")
     }
@@ -138,9 +138,9 @@ extension MockURLProtocolSharingTests {
     @Test func on401ForAnUnauthenticatedRouteThrowsWithoutAttemptingRefresh() async throws {
         struct Sample: Decodable { let value: String }
         let keychain = seededKeychain(accessToken: "valid-token", refreshToken: "refresh-token")
-        var callCount = 0
+        let callCount = Locked(0)
         MockURLProtocol.requestHandler = { request in
-            callCount += 1
+            callCount.withLock { $0 += 1 }
             if request.url!.path == "/auth/refresh" {
                 Issue.record("refresh should not be called for an unauthenticated route")
             }
@@ -159,16 +159,16 @@ extension MockURLProtocolSharingTests {
                 return
             }
         }
-        #expect(callCount == 1) // only the original login attempt, no refresh retry
+        #expect(callCount.value == 1) // only the original login attempt, no refresh retry
     }
 
     @Test func sendDispatchesMultipartRoutesAsAnUploadRequest() async throws {
         struct Sample: Decodable { let id: String }
-        var capturedContentType: String?
-        var capturedAuthHeader: String?
+        let capturedContentType = Locked<String?>(nil)
+        let capturedAuthHeader = Locked<String?>(nil)
         MockURLProtocol.requestHandler = { request in
-            capturedContentType = request.value(forHTTPHeaderField: "Content-Type")
-            capturedAuthHeader = request.value(forHTTPHeaderField: "Authorization")
+            capturedContentType.set(request.value(forHTTPHeaderField: "Content-Type"))
+            capturedAuthHeader.set(request.value(forHTTPHeaderField: "Authorization"))
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
             return (response, Data(#"{"id":"i1"}"#.utf8))
         }
@@ -177,8 +177,8 @@ extension MockURLProtocolSharingTests {
         let result: Sample = try await service.send(.uploadItemImage(wishlistId: "w1", itemId: "i1", imageData: Data([0xFF, 0xD8, 0xFF])))
 
         #expect(result.id == "i1")
-        #expect(capturedContentType?.hasPrefix("multipart/form-data") == true)
-        #expect(capturedAuthHeader == "Bearer valid-token")
+        #expect(capturedContentType.value?.hasPrefix("multipart/form-data") == true)
+        #expect(capturedAuthHeader.value == "Bearer valid-token")
     }
 
     @Test func sendMapsAdaptationFailureToSessionExpiredWithoutSendingARequest() async throws {
@@ -196,6 +196,129 @@ extension MockURLProtocolSharingTests {
         } catch let error as WishieError {
             #expect(error == .sessionExpired)
         }
+    }
+
+    // MARK: - Proactive refresh
+
+    @Test func freshTokenIsSentWithoutAnyRefresh() async throws {
+        let token = TestJWT.valid()
+        let log = RequestLog()
+        MockURLProtocol.requestHandler = { request in
+            log.record(request)
+            return MockResponses.json(request, "[]")
+        }
+        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: seededKeychain(accessToken: token)))
+
+        let result: [WishlistResponse] = try await service.send(.getWishlists)
+
+        #expect(result.isEmpty)
+        #expect(log.all == [.init(path: "/wishlists", authorization: "Bearer \(token)")])
+    }
+
+    @Test func expiredTokenIsRefreshedBeforeTheRequestIsSent() async throws {
+        let newToken = TestJWT.valid()
+        let log = RequestLog()
+        MockURLProtocol.requestHandler = { request in
+            log.record(request)
+            if request.url?.path == "/auth/refresh" {
+                return MockResponses.refreshed(request, accessToken: newToken)
+            }
+            return MockResponses.json(request, "[]")
+        }
+        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()))
+        let service = APIService(configuration: makeConfiguration(), sessionStore: store)
+
+        let _: [WishlistResponse] = try await service.send(.getWishlists)
+
+        #expect(log.all == [
+            .init(path: "/auth/refresh", authorization: nil),
+            .init(path: "/wishlists", authorization: "Bearer \(newToken)")
+        ])
+        #expect(await store.current()?.accessToken == newToken)
+    }
+
+    @Test func rejectedRefreshThrowsSessionExpiredWithoutSendingTheDataRequest() async throws {
+        let log = RequestLog()
+        MockURLProtocol.requestHandler = { request in
+            log.record(request)
+            return MockResponses.refreshRejected(request)
+        }
+        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()))
+        let service = APIService(configuration: makeConfiguration(), sessionStore: store)
+
+        await #expect(throws: WishieError.sessionExpired) {
+            let _: [WishlistResponse] = try await service.send(.getWishlists)
+        }
+
+        #expect(log.paths == ["/auth/refresh"])
+        #expect(await store.current() == nil)
+    }
+
+    @Test func offlineRefreshKeepsTheSessionAndSurfacesATransportError() async throws {
+        MockURLProtocol.requestHandler = { _ in throw URLError(.notConnectedToInternet) }
+        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()))
+        let service = APIService(configuration: makeConfiguration(), sessionStore: store)
+
+        do {
+            let _: [WishlistResponse] = try await service.send(.getWishlists)
+            Issue.record("expected a transport error")
+        } catch let error as WishieError {
+            guard case .transport = error else {
+                Issue.record("expected .transport, got \(error)")
+                return
+            }
+        }
+
+        #expect(await store.current() != nil)
+    }
+
+    @Test func concurrentRequestsWithAnExpiredTokenTriggerExactlyOneRefresh() async throws {
+        let newToken = TestJWT.valid()
+        let log = RequestLog()
+        MockURLProtocol.requestHandler = { request in
+            log.record(request)
+            if request.url?.path == "/auth/refresh" {
+                return MockResponses.refreshed(request, accessToken: newToken)
+            }
+            guard request.value(forHTTPHeaderField: "Authorization") == "Bearer \(newToken)" else {
+                return MockResponses.unauthorized(request)
+            }
+            return MockResponses.json(request, "[]")
+        }
+        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired())))
+
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<10 {
+                group.addTask {
+                    let _: [WishlistResponse] = try await service.send(.getWishlists)
+                }
+            }
+            try await group.waitForAll()
+        }
+
+        #expect(log.count(of: "/auth/refresh") == 1)
+        #expect(log.count(of: "/wishlists") == 10)
+    }
+
+    @Test func a401AfterTheRetryIsNotRetriedAgain() async throws {
+        let log = RequestLog()
+        MockURLProtocol.requestHandler = { request in
+            log.record(request)
+            if request.url?.path == "/auth/refresh" {
+                return MockResponses.refreshed(request, accessToken: TestJWT.valid())
+            }
+            return MockResponses.unauthorized(request)
+        }
+        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: seededKeychain(accessToken: TestJWT.valid())))
+
+        do {
+            let _: [WishlistResponse] = try await service.send(.getWishlists)
+            Issue.record("expected the second 401 to be thrown")
+        } catch let error as WishieError {
+            #expect(error.statusCode == 401)
+        }
+
+        #expect(log.paths == ["/wishlists", "/auth/refresh", "/wishlists"])
     }
     }
 }

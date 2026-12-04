@@ -93,6 +93,5 @@ Unrelated warnings found in the same build (fix separately): asset catalog — i
 ### Tests — `WishieTests/`
 
 - MockURLProtocol.swift:4 — static `requestHandler` is mutable global state
-- APIClientTests.swift:34, 68, 124, 147, 177 — mutation of captured var in concurrently-executing code
-- APIServiceTests.swift:40, 55, 88, 143, 170, 171 — same
+- ~~APIClientTests.swift / APIServiceTests.swift — mutation of captured var in concurrently-executing code~~ fixed in `fix/token-refresh-on-launch` (captured values now go through the `Locked` box in `WishieTests/TestJWT.swift`)
 - AuthViewModelGoogleLoginTests.swift:20, 34, 45 — main-actor `init()` called from nonisolated context (mark suite `@MainActor`)

@@ -267,6 +267,27 @@ extension MockURLProtocolSharingTests {
         #expect(await store.current() == nil)
     }
 
+    /// A proxy or captive portal can answer the refresh with a bare 401. Only the server's
+    /// `AUTH_REFRESH_TOKEN_INVALID` body proves the refresh token is dead.
+    @Test(arguments: [(401, ""), (401, "<html>Sign in to Wi-Fi</html>"), (400, ""), (403, "")])
+    func refreshFailureWithoutTheRejectionCodeKeepsTheSession(status: Int, body: String) async throws {
+        struct Sample: Decodable { let value: String }
+        MockURLProtocol.requestHandler = { request in
+            MockResponses.json(request, status: status, body)
+        }
+        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()))
+        let client = makeClient(store)
+
+        do {
+            let _: Sample = try await client.send(.get("/profiles/me"))
+            Issue.record("expected the refresh failure to be thrown")
+        } catch {
+            #expect((error as? WishieError) != .sessionExpired)
+        }
+
+        #expect(await store.current() != nil)
+    }
+
     @Test func offlineRefreshKeepsTheSessionAndSurfacesATransportError() async throws {
         struct Sample: Decodable { let value: String }
         MockURLProtocol.requestHandler = { _ in throw URLError(.notConnectedToInternet) }

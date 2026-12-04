@@ -24,6 +24,11 @@ actor SessionStore {
     /// Bumped by `clear()` so an in-flight refresh that resolves after a logout can detect it ran
     /// during the `await` and avoid resurrecting a session that was explicitly cleared.
     private var generation = 0
+    /// An access token that already looked expired when it arrived from a refresh: the device clock
+    /// is ahead of the server's. Proactive checks are skipped for it, since every refresh would
+    /// return a token that looks just as expired and burn a refresh token per request; the 401
+    /// fallback refreshes it once the server actually rejects it.
+    private var skewedAccessToken: String?
 
     init(keychain: KeychainStoring = KeychainManager.shared) {
         self.keychain = keychain
@@ -65,11 +70,13 @@ actor SessionStore {
         keychain.delete(key: emailKey)
         cachedSession = nil
         refreshTask = nil
+        skewedAccessToken = nil
         generation += 1
     }
 
-    /// Exchanges a refresh token for a new session. Must throw `WishieError.unauthorized` (or a
-    /// 400/401/403 `.server` error) when the server rejects the refresh token; any other error is
+    /// Exchanges a refresh token for a new session. When the server rejects the refresh token it
+    /// answers `401 {"code":"AUTH_REFRESH_TOKEN_INVALID",...}`; the refresher must surface that
+    /// `code` in a `.server` error (optionally wrapped in `.unauthorized`). Any other error is
     /// treated as transient.
     typealias Refresher = @Sendable (_ refreshToken: String) async throws -> AuthSession
 
@@ -83,7 +90,8 @@ actor SessionStore {
         guard let session = current() else {
             throw WishieError.sessionExpired
         }
-        guard session.needsRefresh(at: Date(), leeway: Self.refreshLeeway) else {
+        guard session.accessToken != skewedAccessToken,
+              session.needsRefresh(at: Date(), leeway: Self.refreshLeeway) else {
             return session
         }
         return try await refreshedSession(rejectedAccessToken: session.accessToken, using: refresher)
@@ -96,8 +104,15 @@ actor SessionStore {
     /// second refresh. Supabase rotates the refresh token on every refresh, so extra refreshes are
     /// not just slower, they also burn tokens.
     ///
-    /// Only a rejected refresh token clears the session (`sessionExpired`). A transient failure
-    /// (offline, timeout, 5xx) keeps it and rethrows, so being offline never signs the user out.
+    /// Only the server's explicit rejection of the refresh token clears the session
+    /// (`sessionExpired`). Any other failure (offline, timeout, 5xx, a bare 401 from a proxy or
+    /// captive portal) keeps it and rethrows. This cannot cover a refresh that succeeded on the
+    /// server but whose response never arrived: Supabase has already rotated the refresh token, so
+    /// the next attempt is rejected and the user is signed out.
+    ///
+    /// Throws `CancellationError` when `clear()` ran while the refresh was in flight (logout, or
+    /// logout and a new login): the caller's request belonged to the old session, and
+    /// `sessionExpired` would make the UI sign out the session that replaced it.
     func refreshedSession(rejectedAccessToken: String? = nil, using refresher: @escaping Refresher) async throws -> AuthSession {
         if let refreshTask {
             return try await refreshTask.value
@@ -126,14 +141,16 @@ actor SessionStore {
 
     private func finishRefresh(startedAt startGeneration: Int, with result: Result<AuthSession, Error>) throws -> AuthSession {
         // clear() ran while the refresh was in flight (e.g. the user logged out): don't resurrect
-        // the session, and leave any newer refresh task alone.
+        // the session, leave any newer refresh task alone, and don't report `sessionExpired`,
+        // which would sign out a session saved after the clear.
         guard generation == startGeneration else {
-            throw WishieError.sessionExpired
+            throw CancellationError()
         }
         refreshTask = nil
         switch result {
         case .success(let newSession):
             save(newSession)
+            skewedAccessToken = newSession.needsRefresh(at: Date(), leeway: Self.refreshLeeway) ? newSession.accessToken : nil
             return newSession
         case .failure(let error):
             guard Self.isRefreshTokenRejection(error) else {
@@ -144,14 +161,20 @@ actor SessionStore {
         }
     }
 
+    /// The `code` the server sends with its 401 when Supabase rejects the refresh token
+    /// (`AuthErrorCode.REFRESH_TOKEN_INVALID` in wishie-server).
+    static let refreshTokenInvalidCode = "AUTH_REFRESH_TOKEN_INVALID"
+
+    /// Requires the server's own code, not just a status: a 400/403, or a 401 without our JSON body
+    /// (proxy, captive portal), says nothing about the refresh token and must not sign the user out.
     private static func isRefreshTokenRejection(_ error: Error) -> Bool {
         guard let error = error as? WishieError else { return false }
         switch error {
-        case .unauthorized, .sessionExpired:
-            return true
-        case .server(let statusCode, _, _, _):
-            return [400, 401, 403].contains(statusCode)
-        case .invalidResponse, .transport, .unknown:
+        case .unauthorized(let underlying):
+            return underlying?.code == refreshTokenInvalidCode
+        case .server(_, _, _, let code):
+            return code == refreshTokenInvalidCode
+        case .sessionExpired, .invalidResponse, .transport, .unknown:
             return false
         }
     }

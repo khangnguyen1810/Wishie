@@ -254,6 +254,58 @@ extension MockURLProtocolSharingTests {
         #expect(await store.current() == nil)
     }
 
+    /// A proxy or captive portal can answer the refresh with a bare 401. Only the server's
+    /// `AUTH_REFRESH_TOKEN_INVALID` body proves the refresh token is dead.
+    @Test(arguments: [(401, ""), (401, "<html>Sign in to Wi-Fi</html>"), (400, ""), (403, "")])
+    func refreshFailureWithoutTheRejectionCodeKeepsTheSession(status: Int, body: String) async throws {
+        MockURLProtocol.requestHandler = { request in
+            MockResponses.json(request, status: status, body)
+        }
+        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()))
+        let service = APIService(configuration: makeConfiguration(), sessionStore: store)
+
+        do {
+            let _: [WishlistResponse] = try await service.send(.getWishlists)
+            Issue.record("expected the refresh failure to be thrown")
+        } catch {
+            #expect((error as? WishieError) != .sessionExpired)
+        }
+
+        #expect(await store.current() != nil)
+    }
+
+    /// A request from before a logout must not report `sessionExpired` (which signs out) once the
+    /// user has logged in again while its refresh was still in flight.
+    @Test func refreshOutlivedByALogoutAndNewLoginSurfacesCancellation() async throws {
+        let refreshStarted = Locked(false)
+        MockURLProtocol.requestHandler = { request in
+            refreshStarted.set(true)
+            Thread.sleep(forTimeInterval: 0.2)
+            return MockResponses.refreshed(request, accessToken: TestJWT.valid(), refreshToken: "old-user-refresh")
+        }
+        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()))
+        let service = APIService(configuration: makeConfiguration(), sessionStore: store)
+        let newLogin = AuthSession(accessToken: TestJWT.valid(), refreshToken: "new-login-refresh", userId: "user-2", email: "other@example.com")
+
+        async let oldRequest: Error? = {
+            do {
+                let _: [WishlistResponse] = try await service.send(.getWishlists)
+                return nil
+            } catch {
+                return error
+            }
+        }()
+        while !refreshStarted.value {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        await store.clear()
+        await store.save(newLogin)
+
+        let error = await oldRequest
+        #expect(error is CancellationError)
+        #expect(await store.current() == newLogin)
+    }
+
     @Test func offlineRefreshKeepsTheSessionAndSurfacesATransportError() async throws {
         MockURLProtocol.requestHandler = { _ in throw URLError(.notConnectedToInternet) }
         let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()))

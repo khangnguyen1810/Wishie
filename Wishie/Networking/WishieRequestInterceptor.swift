@@ -29,7 +29,7 @@ final class WishieRequestInterceptor: RequestInterceptor {
                 request.setValue("Bearer \(authSession.accessToken)", forHTTPHeaderField: "Authorization")
                 completion(.success(request))
             } catch {
-                completion(.failure(WishieError(error)))
+                completion(.failure(Self.mapped(error)))
             }
         }
     }
@@ -51,9 +51,15 @@ final class WishieRequestInterceptor: RequestInterceptor {
                 // The retry goes back through `adapt`, which picks up the refreshed token.
                 completion(.retry)
             } catch {
-                completion(.doNotRetryWithError(WishieError(error)))
+                completion(.doNotRetryWithError(Self.mapped(error)))
             }
         }
+    }
+
+    /// Keeps `CancellationError` (a refresh outlived by a logout) recognizable instead of turning it
+    /// into `.unknown`.
+    private static func mapped(_ error: Error) -> Error {
+        error is CancellationError ? error : WishieError(error)
     }
 
     private static func bearerToken(of request: URLRequest?) -> String? {

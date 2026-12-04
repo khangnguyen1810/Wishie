@@ -3,6 +3,12 @@ import Foundation
 @testable import Wishie
 
 struct SessionStoreTests {
+    /// What both refreshers throw for the server's real rejection:
+    /// `401 {"statusCode":401,"code":"AUTH_REFRESH_TOKEN_INVALID","message":...}`.
+    static let refreshTokenInvalid = WishieError.unauthorized(
+        .server(statusCode: 401, message: "Invalid Refresh Token: Already Used", code: "AUTH_REFRESH_TOKEN_INVALID")
+    )
+
     private func sampleSession(accessToken: String = "a", refreshToken: String = "r") -> AuthSession {
         AuthSession(accessToken: accessToken, refreshToken: refreshToken, userId: "u1", email: "user@example.com")
     }
@@ -74,10 +80,9 @@ struct SessionStoreTests {
         #expect(callCount == 1)
     }
 
-    @Test func concurrentRefreshFailureIsUniformlySessionExpiredForAllCallers() async {
+    @Test func concurrentRefreshRejectionIsUniformlySessionExpiredForAllCallers() async {
         let store = SessionStore(keychain: InMemoryKeychain())
         await store.save(sampleSession())
-        struct SampleError: Error {}
 
         actor CallCounter {
             private(set) var count = 0
@@ -90,7 +95,7 @@ struct SessionStoreTests {
                 _ = try await store.refreshedSession { _ in
                     await counter.increment()
                     try await Task.sleep(for: .milliseconds(50))
-                    throw SampleError()
+                    throw SessionStoreTests.refreshTokenInvalid
                 }
                 Issue.record("expected refreshedSession to throw")
             } catch let error as WishieError {
@@ -104,7 +109,7 @@ struct SessionStoreTests {
                 _ = try await store.refreshedSession { _ in
                     await counter.increment()
                     try await Task.sleep(for: .milliseconds(50))
-                    throw SampleError()
+                    throw SessionStoreTests.refreshTokenInvalid
                 }
                 Issue.record("expected refreshedSession to throw")
             } catch let error as WishieError {
@@ -122,13 +127,12 @@ struct SessionStoreTests {
         #expect(loaded == nil)
     }
 
-    @Test func refreshFailureClearsTheStoredSession() async {
+    @Test func refreshRejectionClearsTheStoredSession() async {
         let store = SessionStore(keychain: InMemoryKeychain())
         await store.save(sampleSession())
-        struct SampleError: Error {}
 
         do {
-            _ = try await store.refreshedSession { _ in throw SampleError() }
+            _ = try await store.refreshedSession { _ in throw SessionStoreTests.refreshTokenInvalid }
             Issue.record("expected refreshedSession to throw")
         } catch {
             // expected
@@ -149,11 +153,9 @@ struct SessionStoreTests {
                     try await Task.sleep(for: .milliseconds(50))
                     return newSession
                 }
-                Issue.record("expected refreshedSession to throw sessionExpired once clear() ran during the await")
-            } catch let error as WishieError {
-                #expect(error == .sessionExpired)
+                Issue.record("expected refreshedSession to throw once clear() ran during the await")
             } catch {
-                Issue.record("unexpected error type: \(error)")
+                #expect(error is CancellationError)
             }
         }()
 
@@ -181,5 +183,304 @@ struct SessionStoreTests {
         } catch {
             Issue.record("unexpected error type: \(error)")
         }
+    }
+
+    // MARK: - Proactive refresh before a request
+
+    private actor RefreshCounter {
+        private(set) var count = 0
+        func increment() { count += 1 }
+    }
+
+    @Test func validSessionReturnsTheStoredSessionWithoutRefreshingWhenTheTokenIsFresh() async throws {
+        let store = SessionStore(keychain: InMemoryKeychain())
+        let session = sampleSession(accessToken: TestJWT.valid())
+        await store.save(session)
+
+        let result = try await store.validSession { _ in
+            Issue.record("a fresh token must not be refreshed")
+            return session
+        }
+
+        #expect(result == session)
+    }
+
+    @Test func validSessionRefreshesFirstWhenTheTokenHasExpired() async throws {
+        let store = SessionStore(keychain: InMemoryKeychain())
+        await store.save(sampleSession(accessToken: TestJWT.expired(), refreshToken: "old-refresh"))
+        let fresh = sampleSession(accessToken: TestJWT.valid(), refreshToken: "new-refresh")
+
+        let result = try await store.validSession { refreshToken in
+            #expect(refreshToken == "old-refresh")
+            return fresh
+        }
+
+        #expect(result == fresh)
+        #expect(await store.current() == fresh)
+    }
+
+    @Test func validSessionRefreshesWhenTheTokenExpiresWithinTheSafetyMargin() async throws {
+        let store = SessionStore(keychain: InMemoryKeychain())
+        await store.save(sampleSession(accessToken: TestJWT.valid(for: 20)))
+        let fresh = sampleSession(accessToken: TestJWT.valid(), refreshToken: "new-refresh")
+        let counter = RefreshCounter()
+
+        _ = try await store.validSession { _ in
+            await counter.increment()
+            return fresh
+        }
+
+        #expect(await counter.count == 1)
+    }
+
+    @Test func manyConcurrentCallersWithAnExpiredTokenShareExactlyOneRefresh() async throws {
+        let store = SessionStore(keychain: InMemoryKeychain())
+        await store.save(sampleSession(accessToken: TestJWT.expired()))
+        let fresh = sampleSession(accessToken: TestJWT.valid(), refreshToken: "new-refresh")
+        let counter = RefreshCounter()
+
+        let tokens = try await withThrowingTaskGroup(of: String.self) { group in
+            for _ in 0..<20 {
+                group.addTask {
+                    try await store.validSession { _ in
+                        await counter.increment()
+                        try await Task.sleep(for: .milliseconds(50))
+                        return fresh
+                    }.accessToken
+                }
+            }
+            return try await group.reduce(into: [String]()) { $0.append($1) }
+        }
+
+        #expect(await counter.count == 1)
+        #expect(tokens.count == 20)
+        #expect(tokens.allSatisfy { $0 == fresh.accessToken })
+    }
+
+    @Test func validSessionWithNoStoredSessionThrowsSessionExpired() async {
+        let store = SessionStore(keychain: InMemoryKeychain())
+
+        await #expect(throws: WishieError.sessionExpired) {
+            _ = try await store.validSession { _ in
+                Issue.record("refresher should not be called with no stored session")
+                throw WishieError.sessionExpired
+            }
+        }
+    }
+
+    // MARK: - 401 fallback
+
+    /// A request sent with the old token whose 401 lands after another caller already refreshed
+    /// must reuse the new token instead of starting a second refresh.
+    @Test func staleRejectedTokenReusesTheAlreadyRefreshedSession() async throws {
+        let store = SessionStore(keychain: InMemoryKeychain())
+        let fresh = sampleSession(accessToken: "already-refreshed", refreshToken: "new-refresh")
+        await store.save(fresh)
+
+        let result = try await store.refreshedSession(rejectedAccessToken: "old-token") { _ in
+            Issue.record("must not refresh again for a token that was already replaced")
+            return fresh
+        }
+
+        #expect(result == fresh)
+    }
+
+    @Test func rejectionOfTheCurrentTokenRefreshes() async throws {
+        let store = SessionStore(keychain: InMemoryKeychain())
+        await store.save(sampleSession(accessToken: "current"))
+        let fresh = sampleSession(accessToken: "new", refreshToken: "new-refresh")
+
+        let result = try await store.refreshedSession(rejectedAccessToken: "current") { _ in fresh }
+
+        #expect(result == fresh)
+    }
+
+    // MARK: - Refresh failures
+
+    /// Being offline says nothing about the refresh token: keep the session so the next attempt
+    /// (or the next launch) can still refresh, and surface the network error instead of logging out.
+    @Test func transportFailureDuringRefreshKeepsTheSessionAndRethrows() async {
+        let store = SessionStore(keychain: InMemoryKeychain())
+        let session = sampleSession(accessToken: TestJWT.expired())
+        await store.save(session)
+
+        await #expect(throws: WishieError.transport("offline")) {
+            _ = try await store.validSession { _ in throw WishieError.transport("offline") }
+        }
+
+        #expect(await store.current() == session)
+    }
+
+    @Test func serviceUnavailableDuringRefreshKeepsTheSession() async {
+        let store = SessionStore(keychain: InMemoryKeychain())
+        let session = sampleSession(accessToken: TestJWT.expired())
+        await store.save(session)
+        let unavailable = WishieError.server(statusCode: 503, message: "Auth service temporarily unavailable", code: "AUTH_REFRESH_UNAVAILABLE")
+
+        await #expect(throws: unavailable) {
+            _ = try await store.validSession { _ in throw unavailable }
+        }
+
+        #expect(await store.current() == session)
+    }
+
+    @Test func rejectedRefreshTokenClearsTheSessionAndThrowsSessionExpired() async {
+        let store = SessionStore(keychain: InMemoryKeychain())
+        await store.save(sampleSession(accessToken: TestJWT.expired()))
+
+        await #expect(throws: WishieError.sessionExpired) {
+            _ = try await store.validSession { _ in throw SessionStoreTests.refreshTokenInvalid }
+        }
+
+        #expect(await store.current() == nil)
+    }
+
+    @Test func aFailedRefreshDoesNotBlockTheNextAttempt() async throws {
+        let store = SessionStore(keychain: InMemoryKeychain())
+        await store.save(sampleSession(accessToken: TestJWT.expired()))
+        let fresh = sampleSession(accessToken: TestJWT.valid(), refreshToken: "new-refresh")
+
+        _ = try? await store.validSession { _ in throw WishieError.transport("offline") }
+        let result = try await store.validSession { _ in fresh }
+
+        #expect(result == fresh)
+    }
+
+    // MARK: - Only the server's explicit rejection signs the user out
+
+    /// A 400 from the refresh endpoint is not the server's "refresh token invalid" answer (that one
+    /// is a 401 with `AUTH_REFRESH_TOKEN_INVALID`), so it must not sign the user out.
+    @Test(arguments: [
+        WishieError.server(statusCode: 400, message: "Bad Request"),
+        WishieError.server(statusCode: 403, message: "Forbidden"),
+        // A proxy or captive portal answering 401 without our JSON body: decodeServerError's fallback.
+        WishieError.unauthorized(.server(statusCode: 401, message: "Unexpected error")),
+        WishieError.unauthorized(nil)
+    ])
+    func refreshFailureWithoutTheRejectionCodeKeepsTheSession(_ failure: WishieError) async {
+        let store = SessionStore(keychain: InMemoryKeychain())
+        let session = sampleSession(accessToken: TestJWT.expired())
+        await store.save(session)
+
+        await #expect(throws: failure) {
+            _ = try await store.validSession { _ in throw failure }
+        }
+
+        #expect(await store.current() == session)
+    }
+
+    @Test func rejectionCodeClearsTheSessionEvenWithoutTheUnauthorizedWrapper() async {
+        let store = SessionStore(keychain: InMemoryKeychain())
+        await store.save(sampleSession(accessToken: TestJWT.expired()))
+        let rejection = WishieError.server(statusCode: 401, message: "Invalid Refresh Token", code: "AUTH_REFRESH_TOKEN_INVALID")
+
+        await #expect(throws: WishieError.sessionExpired) {
+            _ = try await store.validSession { _ in throw rejection }
+        }
+
+        #expect(await store.current() == nil)
+    }
+
+    // MARK: - Device clock skew
+
+    /// With the device clock running ahead of the server, a token the server just issued can
+    /// already look expired locally. Refreshing before every request would burn a refresh token
+    /// per request, so the proactive check stands down for that token and the 401 path covers it.
+    @Test func aFreshlyRefreshedTokenThatStillLooksExpiredIsNotRefreshedBeforeEveryRequest() async throws {
+        let store = SessionStore(keychain: InMemoryKeychain())
+        await store.save(sampleSession(accessToken: TestJWT.expired(ago: 7200), refreshToken: "old-refresh"))
+        let skewed = sampleSession(accessToken: TestJWT.expired(ago: 600), refreshToken: "new-refresh")
+        let counter = RefreshCounter()
+
+        for _ in 0..<5 {
+            let result = try await store.validSession { _ in
+                await counter.increment()
+                return skewed
+            }
+            #expect(result == skewed)
+        }
+
+        #expect(await counter.count == 1)
+    }
+
+    @Test func aSkewedTokenReceivedThroughThe401PathIsNotRefreshedProactively() async throws {
+        let store = SessionStore(keychain: InMemoryKeychain())
+        await store.save(sampleSession(accessToken: "rejected"))
+        let skewed = sampleSession(accessToken: TestJWT.expired(ago: 600), refreshToken: "new-refresh")
+        _ = try await store.refreshedSession(rejectedAccessToken: "rejected") { _ in skewed }
+
+        let result = try await store.validSession { _ in
+            Issue.record("a token that looked expired right after its refresh must not be refreshed again")
+            return skewed
+        }
+
+        #expect(result == skewed)
+    }
+
+    @Test func proactiveRefreshResumesOnceARefreshReturnsATokenThatLooksValid() async throws {
+        let store = SessionStore(keychain: InMemoryKeychain())
+        await store.save(sampleSession(accessToken: "rejected"))
+        let skewed = sampleSession(accessToken: TestJWT.expired(ago: 600), refreshToken: "skewed-refresh")
+        _ = try await store.refreshedSession(rejectedAccessToken: "rejected") { _ in skewed }
+        // The skewed token is later rejected by the server; this refresh returns a token that is
+        // about to expire locally but did not look expired when it arrived.
+        let aboutToExpire = sampleSession(accessToken: TestJWT.valid(for: 3600), refreshToken: "next-refresh")
+        _ = try await store.refreshedSession(rejectedAccessToken: skewed.accessToken) { _ in aboutToExpire }
+        await store.save(sampleSession(accessToken: TestJWT.expired(), refreshToken: "next-refresh"))
+        let counter = RefreshCounter()
+
+        _ = try await store.validSession { _ in
+            await counter.increment()
+            return aboutToExpire
+        }
+
+        #expect(await counter.count == 1)
+    }
+
+    @Test func clearForgetsTheSkewedToken() async throws {
+        let store = SessionStore(keychain: InMemoryKeychain())
+        await store.save(sampleSession(accessToken: "rejected"))
+        let skewed = sampleSession(accessToken: TestJWT.expired(ago: 600), refreshToken: "skewed-refresh")
+        _ = try await store.refreshedSession(rejectedAccessToken: "rejected") { _ in skewed }
+        await store.clear()
+        await store.save(skewed)
+        let counter = RefreshCounter()
+
+        _ = try await store.validSession { _ in
+            await counter.increment()
+            return sampleSession(accessToken: TestJWT.valid(), refreshToken: "next-refresh")
+        }
+
+        #expect(await counter.count == 1)
+    }
+
+    // MARK: - Logout and login again while an old refresh is in flight
+
+    @Test func refreshFromBeforeALogoutDoesNotSignOutTheNewSession() async throws {
+        let store = SessionStore(keychain: InMemoryKeychain())
+        await store.save(sampleSession(accessToken: TestJWT.expired(), refreshToken: "old-refresh"))
+        let fromOldRefresh = sampleSession(accessToken: TestJWT.valid(), refreshToken: "old-user-new-refresh")
+        let newLogin = sampleSession(accessToken: TestJWT.valid(), refreshToken: "new-login-refresh")
+
+        async let oldRefresh: Error? = {
+            do {
+                _ = try await store.validSession { _ in
+                    try await Task.sleep(for: .milliseconds(100))
+                    return fromOldRefresh
+                }
+                return nil
+            } catch {
+                return error
+            }
+        }()
+
+        try await Task.sleep(for: .milliseconds(20))
+        await store.clear()
+        await store.save(newLogin)
+
+        let error = await oldRefresh
+        // sessionExpired would make AuthViewModel/Home log out, wiping the session just saved.
+        #expect(error is CancellationError)
+        #expect(await store.current() == newLogin)
     }
 }

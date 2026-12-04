@@ -5,7 +5,8 @@ protocol APIClientProtocol {
     func sendNoContent(_ endpoint: Endpoint) async throws
 }
 
-final class APIClient: APIClientProtocol {
+/// `Sendable`: every stored property is an immutable `Sendable` value (URLSession, URL, the SessionStore actor).
+final class APIClient: APIClientProtocol, Sendable {
     private let session: URLSession
     private let baseURL: URL
     private let sessionStore: SessionStore
@@ -38,27 +39,43 @@ final class APIClient: APIClientProtocol {
     }
 
     private func executeWithRefresh(_ endpoint: Endpoint) async throws -> Data {
+        guard endpoint.requiresAuth else {
+            return try await execute(endpoint, accessToken: nil)
+        }
+        let refresher = makeRefresher()
+        let session = try await sessionStore.validSession(using: refresher)
         do {
-            return try await execute(endpoint)
+            return try await execute(endpoint, accessToken: session.accessToken)
         } catch let error as WishieError {
+            // Fallback for a token the server rejects even though it looked valid locally (revoked,
+            // clock skew): refresh once and retry once.
             guard case .unauthorized = error else { throw error }
-            guard endpoint.requiresAuth else { throw error }
-            _ = try await sessionStore.refreshedSession { [weak self] refreshToken in
-                guard let self else { throw WishieError.sessionExpired }
-                return try await self.performRefresh(refreshToken: refreshToken)
-            }
-            return try await execute(endpoint)
+            let refreshed = try await sessionStore.refreshedSession(rejectedAccessToken: session.accessToken, using: refresher)
+            return try await execute(endpoint, accessToken: refreshed.accessToken)
         }
     }
 
-    private func performRefresh(refreshToken: String) async throws -> AuthSession {
-        struct RefreshBody: Encodable { let refreshToken: String }
-        let json = try JSONEncoder().encode(RefreshBody(refreshToken: refreshToken))
-        let data = try await execute(.post("/auth/refresh", json: json, requiresAuth: false))
-        return try JSONDecoder().decode(AuthSession.self, from: data)
+    /// Captures only `Sendable` values, not `self`, so it can run inside `SessionStore`'s shared task.
+    private func makeRefresher() -> SessionStore.Refresher {
+        let session = session
+        let baseURL = baseURL
+        return { refreshToken in
+            struct RefreshBody: Encodable { let refreshToken: String }
+            let json = try JSONEncoder().encode(RefreshBody(refreshToken: refreshToken))
+            let data = try await Self.execute(.post("/auth/refresh", json: json, requiresAuth: false), accessToken: nil, session: session, baseURL: baseURL)
+            do {
+                return try JSONDecoder().decode(AuthSession.self, from: data)
+            } catch {
+                throw WishieError.invalidResponse
+            }
+        }
     }
 
-    private func execute(_ endpoint: Endpoint) async throws -> Data {
+    private func execute(_ endpoint: Endpoint, accessToken: String?) async throws -> Data {
+        try await Self.execute(endpoint, accessToken: accessToken, session: session, baseURL: baseURL)
+    }
+
+    private static func execute(_ endpoint: Endpoint, accessToken: String?, session: URLSession, baseURL: URL) async throws -> Data {
         var request = URLRequest(url: baseURL.appendingPathComponent(endpoint.path))
         request.httpMethod = endpoint.method
 
@@ -80,15 +97,12 @@ final class APIClient: APIClientProtocol {
             break
         }
 
-        if endpoint.requiresAuth {
-            guard let token = await sessionStore.current()?.accessToken else {
-                throw WishieError.sessionExpired
-            }
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let accessToken {
+            request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         }
 
         #if DEBUG
-        print("➡️ [API] \(Self.curlCommand(for: request))")
+        print("➡️ [API] \(curlCommand(for: request))")
         #endif
 
         let data: Data
@@ -103,7 +117,7 @@ final class APIClient: APIClientProtocol {
             throw WishieError.invalidResponse
         }
         #if DEBUG
-        print("⬅️ [API] \(http.statusCode) \(endpoint.path)\n\(Self.prettyPrinted(data))")
+        print("⬅️ [API] \(http.statusCode) \(endpoint.path)\n\(prettyPrinted(data))")
         #endif
         if http.statusCode == 401 {
             throw WishieError.unauthorized(WishieError.decodeServerError(data: data, statusCode: http.statusCode))

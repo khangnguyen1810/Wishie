@@ -48,6 +48,13 @@ final class APIService: APIServiceProtocol {
             if case .requestAdaptationFailed(let adaptError) = afError, let apiError = adaptError as? WishieError {
                 throw apiError
             }
+            // A refresh outlived by a logout: not an error of this request's own, see SessionStore.
+            if case .requestAdaptationFailed(let adaptError) = afError, adaptError is CancellationError {
+                throw adaptError
+            }
+            if case .requestRetryFailed(let retryError, _) = afError, retryError is CancellationError {
+                throw retryError
+            }
             guard let httpResponse = dataResponse.response else {
                 throw WishieError.transport(afError.localizedDescription)
             }

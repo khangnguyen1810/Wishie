@@ -198,7 +198,7 @@ struct HomeCompactCard: View {
     private var theme: GradientTheme { wishlist.theme }
 
     var body: some View {
-        HStack(spacing: 12) {
+        WishlistCompactCardShell(theme: theme) {
             mosaic
             VStack(alignment: .leading, spacing: 2) {
                 if !isOwnList {
@@ -216,29 +216,19 @@ struct HomeCompactCard: View {
                 .font(.wishiesDisplay(.extraBold, 20))
                 .fixedSize()
         }
-        .padding(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 14))
-        .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(Color(hex: theme.soft))
-        )
-        .foregroundStyle(Color(hex: theme.ink))
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     private var mosaic: some View {
         let items = Array(([summary.topItem].compactMap { $0 } + summary.otherItems).prefix(4))
-        let columns = [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)]
-        return LazyVGrid(columns: columns, spacing: 4) {
-            ForEach(0..<4, id: \.self) { index in
-                tile(index < items.count ? items[index] : nil)
-            }
+        return WishlistCompactMosaic { index in
+            tile(index < items.count ? items[index] : nil)
         }
-        .frame(width: 76, height: 76)
     }
 
+    @ViewBuilder
     private func tile(_ item: WishlistItem?) -> some View {
-        ZStack {
-            if let item {
+        if let item {
+            ZStack {
                 Color.white
                 if hasImage(item) {
                     WishieProductImage(localImage: item.localImage, url: item.image, placeholderSize: 18)
@@ -247,12 +237,47 @@ struct HomeCompactCard: View {
                         .font(.system(size: 16, weight: .regular))
                         .foregroundStyle(Color.obInk)
                 }
-            } else {
-                Color(hex: theme.tile)
+            }
+        } else {
+            Color(hex: theme.tile)
+        }
+    }
+}
+
+/// Chrome of a compact wishlist card (Home rows, join preview): soft theme fill, 22pt radius and
+/// theme ink text around an `HStack` of `content`.
+struct WishlistCompactCardShell<Content: View>: View {
+    let theme: GradientTheme
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: 12) {
+            content
+        }
+        .padding(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 14))
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(Color(hex: theme.soft))
+        )
+        .foregroundStyle(Color(hex: theme.ink))
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+}
+
+/// The 76pt 2×2 mosaic on a compact card: four 36pt tiles, 4pt apart, 10pt radius.
+struct WishlistCompactMosaic<Tile: View>: View {
+    @ViewBuilder let tile: (Int) -> Tile
+
+    var body: some View {
+        let columns = [GridItem(.fixed(36), spacing: 4), GridItem(.fixed(36), spacing: 4)]
+        LazyVGrid(columns: columns, spacing: 4) {
+            ForEach(0..<4, id: \.self) { index in
+                tile(index)
+                    .frame(width: 36, height: 36)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
-        .frame(width: 36, height: 36)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .frame(width: 76, height: 76)
     }
 }
 
@@ -278,14 +303,25 @@ struct HomeOwnerLine: View {
 }
 
 struct HomeOwnerAvatar: View {
-    let user: UserModel
+    let avatarUrl: String?
     let fallbackName: String
     let size: CGFloat
+
+    init(user: UserModel, fallbackName: String, size: CGFloat) {
+        self.init(avatarUrl: user.avatarUrl, fallbackName: fallbackName, size: size)
+    }
+
+    /// For screens that know only a name and maybe a photo URL, not a `UserModel` (join preview).
+    init(avatarUrl: String?, fallbackName: String, size: CGFloat) {
+        self.avatarUrl = avatarUrl
+        self.fallbackName = fallbackName
+        self.size = size
+    }
 
     var body: some View {
         ZStack {
             Circle().fill(Color.white)
-            if let url = user.avatarUrl, !url.isEmpty {
+            if let url = avatarUrl, !url.isEmpty {
                 // Frame before clipping: an aspect-filled photo otherwise spills past the circle.
                 WishieWebImage(url: url, placeholderSize: size)
                     .frame(width: size, height: size)

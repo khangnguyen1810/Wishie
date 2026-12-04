@@ -94,6 +94,12 @@ struct HomeCardSummaryTests {
         #expect(past.short == "Past")
     }
 
+    @Test func countdownToADateMatchesTheWishlistCountdown() {
+        #expect(HomeCardSummary.countdown(to: day(30), today: today, calendar: calendar) == .daysLeft(30))
+        #expect(HomeCardSummary.countdown(to: day(0), today: today, calendar: calendar) == .today)
+        #expect(HomeCardSummary.countdown(to: day(-1), today: today, calendar: calendar) == .past)
+    }
+
     // MARK: - Owner line
 
     @Test func ownerFirstNamePrefersTheProfile() {

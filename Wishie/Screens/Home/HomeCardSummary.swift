@@ -92,7 +92,12 @@ struct HomeCardSummary {
     }
 
     func countdown(today: Date = Date(), calendar: Calendar = .current) -> Countdown {
-        let days = Self.daysBetween(today, wishlist.dueDate, calendar: calendar)
+        Self.countdown(to: wishlist.dueDate, today: today, calendar: calendar)
+    }
+
+    /// Countdown to any date, for screens that have a due date but no `WishlistModel` (join preview).
+    static func countdown(to dueDate: Date, today: Date = Date(), calendar: Calendar = .current) -> Countdown {
+        let days = daysBetween(today, dueDate, calendar: calendar)
         if days > 0 { return .daysLeft(days) }
         return days == 0 ? .today : .past
     }

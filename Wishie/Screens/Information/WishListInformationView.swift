@@ -5,146 +5,77 @@
 //  Created by Khang Huu Nguyen on 28/1/26.
 //
 
-
 import SwiftUI
 
+/// Join preview after scanning a wishlist QR ("Friendly Invite"): who invited you, the list, its
+/// numbers, and one Join action. See `docs/superpowers/specs/2026-12-04-wishlist-join-preview-friendly-invite-design.md`.
 struct WishListInformationView: View {
+    @Binding var path: NavigationPath
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @StateObject private var viewModel: WishListInformationViewModel
+    @State private var hasAppeared = false
+
     /// Everything shown here comes from the scanned join code's preview response — the screen
     /// deliberately does not re-fetch, because the caller is not a member yet and the full
     /// wishlist endpoint would reject them.
-    var preview: WishlistJoinPreview
-    @Binding var path: NavigationPath
-    @Environment(\.dismiss) var dismiss
-    @StateObject private var viewModel: WishListInformationViewModel = WishListInformationViewModel()
-    var body: some View {
-        BaseWishieScreen {
-            TopAppBar {
-                Circle()
-                    .fill(.lightYellow)
-                    .frame(width: 50, height: 50)
-                    .overlay(content: {
-                        Image("back_icon")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 20)
-                    })
-                    .onTapGesture {
-                        dismiss()
-                    }
-                    .padding(.trailing, 10)
-            } center: {
-                Text("Wishlist's information")
-                    .font(.wishies(.bold, 20))
-                    .foregroundStyle(.black)
-            }
-        } content: {
-            ScrollView {
-                VStack(spacing: 30) {
-                    Text("Wishlist name")
-                        .font(.wishies(.regular, 16))
-                        .foregroundStyle(.black)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(preview.name)
-                        .multilineTextAlignment(.leading)
-                        .font(.wishies(.bold, 17))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal,15)
-                        .background {
-                            RoundedRectangle(cornerRadius: 15).fill(.lightYellow)
-                                .frame(height: 56)
-                        }
-                }
-                .padding(.vertical,30)
-                VStack (spacing: 15) {
-                    Text("Description")
-                        .font(.wishies(.regular, 16))
-                        .foregroundStyle(.black)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(preview.description)
-                        .multilineTextAlignment(.leading)
-                        .disabled(true)
-                        .font(.wishies(.regular, 17))
-                        .padding(10)
-                        .frame(maxWidth: .infinity, maxHeight: 100, alignment: .topLeading)
-                        .lineLimit(2...4)
-                        .background(
-                            RoundedRectangle(cornerRadius: 15)
-                                .fill(.lightYellow)
-                        )
-                }
-                .padding(.bottom,20)
-                // `API.md` doesn't list an owner on the join-preview response, so this section is
-                // dropped entirely when it's absent rather than rendering a labelled blank.
-                if let ownerName = preview.ownerName, !ownerName.isEmpty {
-                    VStack(spacing: 30) {
-                        Text("Created by")
-                            .font(.wishies(.regular, 16))
-                            .foregroundStyle(.black)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        HStack (spacing: 15) {
-                            Circle()
-                                .fill(.lightYellow1)
-                                .frame(width: 50, height: 50)
-                                .overlay {
-                                    Image(systemName: "person.fill")
-                                        .resizable()
-                                        .frame(width: 20, height: 20)
-                                }
-                            Text(ownerName)
-                                .multilineTextAlignment(.leading)
-                                .font(.wishies(.regular, 16))
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal,15)
-                        .background {
-                            RoundedRectangle(cornerRadius: 15).fill(.lightYellow)
-                                .frame(height: 80)
-                        }
-                    }
-                    .padding(.bottom, 30)
-                }
-                VStack(spacing: 30) {
-                    Text("Due date")
-                        .font(.wishies(.regular, 16))
-                        .foregroundStyle(.black)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    HStack (spacing: 15) {
-                        Image("date_wishlist")
-                            .resizable()
-                            .frame(width: 20, height: 20)
-                        Text(preview.dueDate.toShortDateString())
-                            .multilineTextAlignment(.leading)
-                            .font(.wishies(.regular, 16))
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal,15)
-                    .background {
-                        RoundedRectangle(cornerRadius: 15).fill(.lightYellow)
-                            .frame(height: 56)
-                    }
-                }
-                .padding(.bottom, 60)
+    init(preview: WishlistJoinPreview, path: Binding<NavigationPath>) {
+        self.init(path: path, viewModel: WishListInformationViewModel(preview: preview))
+    }
 
-                // The join preview carries only `itemCount` — member and remaining-item counts
-                // aren't known until the caller is actually a member, so they aren't shown here.
-                itemWishlistInfo(
-                    value: "\(preview.itemCount)",
-                    title: "Items"
-                )
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background {
-                    RoundedRectangle(cornerRadius: 15).fill(.lightYellow)
+    init(path: Binding<NavigationPath>, viewModel: @autoclosure @escaping () -> WishListInformationViewModel) {
+        self._path = path
+        self._viewModel = StateObject(wrappedValue: viewModel())
+    }
+
+    private var theme: GradientTheme { viewModel.preview.theme }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            navRow
+            ScrollView {
+                VStack(spacing: 0) {
+                    JoinInviteHero(
+                        theme: theme,
+                        ownerInitial: viewModel.ownerInitial,
+                        headline: viewModel.inviteHeadline,
+                        subtitle: viewModel.inviteSubtitle,
+                        accessibilityLabel: viewModel.heroAccessibilityLabel,
+                        hasAppeared: hasAppeared
+                    )
+                    JoinPreviewCard(
+                        theme: theme,
+                        name: viewModel.preview.name,
+                        ownerName: viewModel.ownerName,
+                        ownerLine: viewModel.ownerLine,
+                        filledTileCount: viewModel.filledMosaicTileCount,
+                        accessibilityLabel: viewModel.cardAccessibilityLabel
+                    )
+                    .opacity(hasAppeared ? 1 : 0)
+                    .offset(y: hasAppeared ? 0 : 8)
+                    JoinStatTiles(stats: [viewModel.giftStat, viewModel.countdownStat, viewModel.dueDateStat])
+                        .padding(.top, 14)
+                    if let description = viewModel.descriptionText {
+                        JoinDescriptionBlock(text: description)
+                            .padding(.top, 14)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
+            }
+            .scrollIndicators(.hidden)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                CreateBottomDock {
+                    WishiePrimaryButton(title: "Join wishlist", isEnabled: !viewModel.isLoading) {
+                        Task { await viewModel.join() }
+                    }
                 }
             }
-            WishieButton(
-                title: "Join",
-                enabled: !viewModel.isLoading,
-                action: {
-                    Task { await viewModel.join(code: preview.code, wishlistId: preview.id) }
-                }
-            )
         }
+        .background(Color.obScreenBg.ignoresSafeArea())
+        .navigationBarBackButtonHidden()
+        .toolbar(.hidden, for: .navigationBar)
+        .onAppear(perform: appear)
         .showFullScreenDialog($viewModel.isLoading)
         .showDialogIfNeeded($viewModel.joinFailed, title: "Can not join", message: viewModel.joinErrorMessage)
         .onChange(of: viewModel.joinedWishlistId) { _, wishlistId in
@@ -157,31 +88,60 @@ struct WishListInformationView: View {
             )
         }
     }
-    @ViewBuilder
-    func itemWishlistInfo(value: String, title: String) -> some View {
-        VStack {
-            Text(value)
-                .font(.wishies(.regular, 18))
-                .foregroundStyle(.black)
-            Text(title)
-                .font(.wishies(.regular, 14))
-                .foregroundStyle(.darkGrey)
+
+    private var navRow: some View {
+        HStack {
+            CircleIconButton(systemImage: "chevron.left", accessibilityLabel: "Back") { dismiss() }
+            Spacer()
+        }
+        .frame(height: 52)
+        .padding(.horizontal, 20)
+    }
+
+    private func appear() {
+        guard !hasAppeared else { return }
+        guard !reduceMotion else {
+            hasAppeared = true
+            return
+        }
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
+            hasAppeared = true
         }
     }
 }
 
-#Preview {
-    WishListInformationView(
-        preview: WishlistJoinPreview(
-            code: "ABC123",
-            id: "136D375B-7015-4C9A-97BE-830C5C46F24A",
-            name: "Birthday wishlist",
-            description: "A few things I'd love this year.",
-            dueDate: Date(),
-            themeColor: nil,
-            itemCount: 12,
-            ownerName: "Ann Nguyen"
-        ),
-        path: .constant(NavigationPath())
-    )
+#Preview("With owner") {
+    NavigationStack {
+        WishListInformationView(
+            preview: WishlistJoinPreview(
+                code: "ABC123",
+                id: "136D375B-7015-4C9A-97BE-830C5C46F24A",
+                name: "Test new home screen",
+                description: "A few things I'd love this year. Anything cosy for the new flat, books, or a good board game.",
+                dueDate: Calendar.current.date(byAdding: .day, value: 52, to: Date()) ?? Date(),
+                themeColor: "mint",
+                itemCount: 5,
+                ownerName: "Khang Nguyễn"
+            ),
+            path: .constant(NavigationPath())
+        )
+    }
+}
+
+#Preview("Without owner") {
+    NavigationStack {
+        WishListInformationView(
+            preview: WishlistJoinPreview(
+                code: "ABC123",
+                id: "136D375B-7015-4C9A-97BE-830C5C46F24A",
+                name: "Birthday wishlist",
+                description: "",
+                dueDate: Calendar.current.date(byAdding: .day, value: -3, to: Date()) ?? Date(),
+                themeColor: nil,
+                itemCount: 1,
+                ownerName: nil
+            ),
+            path: .constant(NavigationPath())
+        )
+    }
 }

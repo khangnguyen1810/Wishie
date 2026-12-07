@@ -26,6 +26,9 @@ struct WishlistDetailView: View {
     @State private var isSharing: Bool = false
     @State private var isEditing: Bool = false
     @State private var showLinkNotValidOrNotExist: Bool = false
+    /// A pick dialog to show once the item sheet has finished closing (set by the sheet's buttons,
+    /// consumed by its `onDismiss`), so the dialog never lands on top of a sheet still animating out.
+    @State private var dialogAfterItemSheet: ItemSheetFollowUp?
     @StateObject private var viewModel: WishlistDetailViewController = WishlistDetailViewController()
     @Binding var navigationPath: NavigationPath
     @Namespace private var ns
@@ -49,11 +52,7 @@ struct WishlistDetailView: View {
                 // fall back to the owner name the detail response already carries.
                 owner: owner?.getFullName() ?? viewModel.wishlistInfo.ownerName
             ) {
-                if isFromInfo {
-                    navigationPath.removeLast(navigationPath.count)
-                } else {
-                    dismiss()
-                }
+                close()
             } content: {
                 VStack (spacing: 20) {
                     headerContent()
@@ -102,7 +101,7 @@ struct WishlistDetailView: View {
                 
             }
         }
-        .sheet(isPresented: $viewModel.showBottomSheet) {
+        .sheet(isPresented: $viewModel.showBottomSheet, onDismiss: presentDialogAfterItemSheet) {
             bottomSheet()
                 .onPreferenceChange(SheetHeightPreferenceKey.self) { height in
                     sheetHeight = height
@@ -255,6 +254,31 @@ struct WishlistDetailView: View {
             onCancel: {
                 viewModel.showBottomSheet = true
             }
+        )
+        .showDialogIfNeeded(
+            $viewModel.showUnpickConfirmation,
+            title: "Unpick this gift?",
+            message: "Other members will be able to pick \"\(viewModel.itemSelected.name)\" again.",
+            showCancel: true,
+            onOk: {
+                Task {
+                    await viewModel.unpickItem(wishlistId: viewModel.wishlistInfo.id)
+                }
+            },
+            onCancel: {
+                viewModel.showBottomSheet = true
+            }
+        )
+        .showDialogIfNeeded(
+            $viewModel.showAlreadyPickedNotice,
+            title: "Already picked",
+            message: "Someone has already picked this gift. Have a look at the others!"
+        )
+        .showDialogIfNeeded(
+            $viewModel.showNoLongerMemberNotice,
+            title: "You're no longer in this list",
+            message: "You've left this wishlist, so its gifts can't be picked from here.",
+            onOk: { close() }
         )
         .task {
             let id = wishlistId ?? wishlist?.id
@@ -471,7 +495,11 @@ struct WishlistDetailView: View {
             itemImageBlock()
             itemTextBlock()
 
-            if wishlist?.isOwner() == true {
+            // `viewModel.wishlistInfo` rather than the `wishlist` argument: reached by route there
+            // is no `wishlist`, and the owner would otherwise get member actions (and a Reserve
+            // button the server rejects with 403).
+            let isOwner = viewModel.wishlistInfo.isOwner()
+            if isOwner {
                 ownerActionsRow()
             } else {
                 nonOwnerActionsRow()
@@ -481,10 +509,10 @@ struct WishlistDetailView: View {
                 .fill(Color(hex: "#EFE4C8"))
                 .frame(height: 1)
 
-            if wishlist?.isOwner() == true {
+            if isOwner {
                 deleteItemRow()
             } else {
-                reserveCTAButton()
+                pickControl()
             }
         }
         .padding(.top, 12)
@@ -722,22 +750,40 @@ struct WishlistDetailView: View {
     }
 
     @ViewBuilder
-    func reserveCTAButton() -> some View {
-        let isDisabled = viewModel.itemSelected.isPicked
-        Text("Reserve")
-            .font(.wishies(.bold, 14.5))
-            .foregroundStyle(.black)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 13)
-            .background(
-                Capsule().fill(isDisabled ? Color.lightGrey : Color.wishiePink)
-            )
-            .onTapGesture {
-                guard !isDisabled else { return }
+    func pickControl() -> some View {
+        ItemPickControl(
+            action: viewModel.pickAction(for: viewModel.itemSelected),
+            onPick: {
+                dialogAfterItemSheet = .reserveConfirmation
                 viewModel.showBottomSheet = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    viewModel.showReserveConfirmation = true
-                }
+            },
+            onUnpick: {
+                dialogAfterItemSheet = .unpickConfirmation
+                viewModel.showBottomSheet = false
             }
+        )
     }
+
+    private func close() {
+        if isFromInfo {
+            navigationPath.removeLast(navigationPath.count)
+        } else {
+            dismiss()
+        }
+    }
+
+    private func presentDialogAfterItemSheet() {
+        guard let followUp = dialogAfterItemSheet else { return }
+        dialogAfterItemSheet = nil
+        switch followUp {
+        case .reserveConfirmation: viewModel.showReserveConfirmation = true
+        case .unpickConfirmation: viewModel.showUnpickConfirmation = true
+        }
+    }
+}
+
+/// Dialogs the item sheet hands off to the Detail screen once it has closed.
+private enum ItemSheetFollowUp {
+    case reserveConfirmation
+    case unpickConfirmation
 }

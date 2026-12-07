@@ -205,6 +205,40 @@ struct WishlistServiceAPITests {
         #expect(error == .server(statusCode: 404, message: "Wishlist w1 not found", error: "Not Found"))
     }
 
+    @Test func unpickItemSendsTheUnpickRouteAndMapsTheReleasedItem() async throws {
+        let stub = StubAPIService()
+        stub.sendResults = [
+            WishlistItemResponse(id: "i1", wishlistId: "w1", name: "Lego", description: "", imageUrl: nil, isPicked: false, pickedBy: nil, itemLink: "", price: nil, isMostDesired: false)
+        ]
+        let service = WishlistService(apiService: stub)
+
+        let item = try await service.unpickItem(wishlistId: "w1", itemId: "i1").get()
+
+        #expect(item.id == "i1")
+        #expect(item.isPicked == false)
+        #expect(item.pickedUserId == nil)
+        guard case .unpickItem(let wishlistId, let itemId) = try #require(stub.sentRoutes.first) else {
+            Issue.record("expected .unpickItem route")
+            return
+        }
+        #expect(wishlistId == "w1")
+        #expect(itemId == "i1")
+    }
+
+    @Test func unpickItemReturnsTheWishieErrorOnFailure() async throws {
+        let stub = StubAPIService()
+        stub.sendResults = [WishieError.server(statusCode: 403, message: "Item is picked by another user", error: "Forbidden")]
+        let service = WishlistService(apiService: stub)
+
+        let result = try await service.unpickItem(wishlistId: "w1", itemId: "i1")
+
+        guard case .failure(let error) = result else {
+            Issue.record("expected a failure")
+            return
+        }
+        #expect(error.statusCode == 403)
+    }
+
     @Test func deleteWishlistSendsTheDeleteRouteForTheGivenId() async throws {
         let stub = StubAPIService()
         stub.sendResults = [DeleteResponse(success: true)]

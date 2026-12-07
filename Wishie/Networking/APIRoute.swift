@@ -24,6 +24,7 @@ enum APIRoute: URLRequestConvertible {
     case leaveWishlist(wishlistId: String)
     case getInviteCode(wishlistId: String)
     case pickItem(wishlistId: String, itemId: String)
+    case unpickItem(wishlistId: String, itemId: String)
     case deleteItem(wishlistId: String, itemId: String)
     case archiveWishlist(wishlistId: String, isArchived: Bool)
     case editWishlist(wishlistId: String, wishlist: EditWishlistRequest)
@@ -35,7 +36,7 @@ enum APIRoute: URLRequestConvertible {
         case .getWishlists, .getProfile, .getDetailWishlist, .getWishlistInfoByCode, .getInviteCode: return .get
         case .login, .signup, .refresh, .createWishlist, .uploadWishlistImage, .joinWishlist, .leaveWishlist, .pickItem, .giftSuggestion, .addWishItem: return .post
         case .uploadItemImage, .editWishlistItem, .markItemDesired, .archiveWishlist, .editWishlist: return .patch
-        case .deleteItem, .deleteWishlist: return .delete
+        case .deleteItem, .deleteWishlist, .unpickItem: return .delete
         }
     }
 
@@ -55,7 +56,7 @@ enum APIRoute: URLRequestConvertible {
         case .getWishlistInfoByCode(let code), .joinWishlist(let code): return "/wishlists/join/\(code)"
         case .getInviteCode(let wishlistId): return "/wishlists/\(wishlistId)/share"
         case .leaveWishlist(let wishlistId): return "/wishlists/\(wishlistId)/leave"
-        case .pickItem(let wishlistId, let itemId): return "/wishlists/\(wishlistId)/items/\(itemId)/pick"
+        case .pickItem(let wishlistId, let itemId), .unpickItem(let wishlistId, let itemId): return "/wishlists/\(wishlistId)/items/\(itemId)/pick"
         case .deleteItem(let wishlistId, let itemId): return "/wishlists/\(wishlistId)/items/\(itemId)"
         case .archiveWishlist(let wishlistId, _): return "/wishlists/\(wishlistId)/archive"
         case .editWishlist(let wishlistId, _): return "/wishlists/\(wishlistId)"
@@ -83,6 +84,7 @@ enum APIRoute: URLRequestConvertible {
                 .joinWishlist,
                 .leaveWishlist,
                 .pickItem,
+                .unpickItem,
                 .deleteItem,
                 .archiveWishlist,
                 .editWishlist,
@@ -148,6 +150,7 @@ enum APIRoute: URLRequestConvertible {
                 .joinWishlist,
                 .leaveWishlist,
                 .pickItem,
+                .unpickItem,
                 .deleteWishlist:
             return request
         case .editWishlistItem(_, _, let body):

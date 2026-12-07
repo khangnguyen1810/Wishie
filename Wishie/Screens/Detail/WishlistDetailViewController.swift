@@ -62,11 +62,13 @@ class WishlistDetailViewController: ObservableObject {
         wishlistListener?.remove()
     }
     
+    /// Only touches the loading overlay when it raised it (`showInitialLoading`), so a caller that
+    /// already shows the overlay, like `pickItem`, keeps it up until its whole flow is done.
     func getDetailWishlist(wishlistId: String, showInitialLoading: Bool = false) async {
         do {
-            isShowLoading = showInitialLoading
+            if showInitialLoading { isShowLoading = true }
             let result = try await wishlistService.getWishlist(by: wishlistId)
-            isShowLoading = false
+            if showInitialLoading { isShowLoading = false }
             switch result {
             case .success(let wishlist):
                 wishlistInfo = wishlist
@@ -76,7 +78,7 @@ class WishlistDetailViewController: ObservableObject {
                 isShowError = true
             }
         } catch {
-            isShowLoading = false
+            if showInitialLoading { isShowLoading = false }
             errorMessage = error.localizedDescription
             isShowError = true
         }
@@ -94,6 +96,7 @@ class WishlistDetailViewController: ObservableObject {
 
     static let cannotPickMessage = "You can't pick gifts in this list."
     static let cannotUnpickMessage = "Someone else has picked this gift now, so you can't unpick it."
+    static let itemGoneMessage = "This gift has been removed from the list."
 
     func pickItem(wishlistId: String) async {
         isShowLoading = true
@@ -113,11 +116,11 @@ class WishlistDetailViewController: ObservableObject {
         case .failure(let failure) where failure.statusCode == 409:
             // Not an error from the user's point of view: someone else simply got there first.
             // Reload so the item shows as taken, then explain gently.
-            guard await reloadAfterRejection(wishlistId: wishlistId) else { return }
+            guard await reloadAfterRejection(wishlistId: wishlistId) == .reloaded else { return }
             showAlreadyPickedNotice = true
         case .failure(let failure) where failure.statusCode == 403:
             // Owner, or no longer a member. The reload tells the two apart.
-            guard await reloadAfterRejection(wishlistId: wishlistId) else { return }
+            guard await reloadAfterRejection(wishlistId: wishlistId) == .reloaded else { return }
             showError(message: Self.cannotPickMessage)
         case .failure(let failure):
             showError(message: failure.localizedDescription)
@@ -139,16 +142,32 @@ class WishlistDetailViewController: ObservableObject {
         case .failure(let failure) where failure.statusCode == 403 || failure.statusCode == 404:
             // What's on screen is stale: someone else holds the pick, the item is gone, or the
             // user is no longer a member.
-            guard await reloadAfterRejection(wishlistId: wishlistId) else { return }
-            showError(message: failure.statusCode == 403 ? Self.cannotUnpickMessage : failure.localizedDescription)
+            guard await reloadAfterRejection(wishlistId: wishlistId) == .reloaded else { return }
+            showError(message: unpickRejectionMessage(for: failure))
         case .failure(let failure):
             showError(message: failure.localizedDescription)
         }
     }
 
-    /// Reloads the list after the server rejected a pick action. Returns `false` when the list
-    /// itself is now off limits (403/404), in which case the user is told and the screen closes.
-    private func reloadAfterRejection(wishlistId: String) async -> Bool {
+    private func unpickRejectionMessage(for failure: WishieError) -> String {
+        if failure.statusCode == 403 { return Self.cannotUnpickMessage }
+        // 404 with the item missing from the fresh list: the owner deleted the gift.
+        let isItemGone = !wishlistInfo.items.contains { $0.id == itemSelected.id }
+        return isItemGone ? Self.itemGoneMessage : failure.localizedDescription
+    }
+
+    private enum RejectionReload: Equatable {
+        /// The fresh list is on screen; the caller explains the rejection.
+        case reloaded
+        /// The user has been told (no longer a member, or a network error); the caller adds nothing.
+        case handled
+    }
+
+    /// Reloads the list after the server rejected a pick action. When the list itself is now off
+    /// limits (403/404) the user is told and the screen closes. When the reload fails for another
+    /// reason (offline, 5xx) the app doesn't know the new state, so it shows that error rather than
+    /// a rejection reason it can't confirm.
+    private func reloadAfterRejection(wishlistId: String) async -> RejectionReload {
         let result: Result<WishlistModel, WishieError>
         do {
             result = try await wishlistService.getWishlist(by: wishlistId)
@@ -160,13 +179,13 @@ class WishlistDetailViewController: ObservableObject {
             wishlistInfo = wishlist
             syncSelectedItemWithList()
             await fetchMemberUsers()
-            return true
+            return .reloaded
         case .failure(let failure) where failure.statusCode == 403 || failure.statusCode == 404:
             showNoLongerMemberNotice = true
-            return false
-        case .failure:
-            // Couldn't refresh (offline, 5xx): still explain why the action didn't go through.
-            return true
+            return .handled
+        case .failure(let failure):
+            showError(message: failure.localizedDescription)
+            return .handled
         }
     }
 
@@ -307,6 +326,7 @@ class WishlistDetailViewController: ObservableObject {
             case .success(_):
                 showBottomSheet = false
                 await getDetailWishlist(wishlistId: wishlistId)
+                isShowLoading = false
             case .failure(let error):
                 isShowLoading = false
                 errorMessage = error.localizedDescription

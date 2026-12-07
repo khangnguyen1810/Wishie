@@ -64,8 +64,11 @@ final class MockWishlistService: WishlistServiceProtocol, @unchecked Sendable {
 
     var getWishlistResult: Result<WishlistModel, WishieError> = .success(WishlistModel(name: "", userCreateId: ""))
     private(set) var getWishlistCallCount = 0
+    /// Runs while `getWishlist` is in flight, so a test can look at the caller's state mid-reload.
+    var onGetWishlist: (@MainActor () -> Void)?
     func getWishlist(by id: String) async throws -> Result<WishlistModel, WishieError> {
         getWishlistCallCount += 1
+        await onGetWishlist?()
         return getWishlistResult
     }
 

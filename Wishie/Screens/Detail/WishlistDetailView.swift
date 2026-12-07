@@ -26,6 +26,9 @@ struct WishlistDetailView: View {
     @State private var isSharing: Bool = false
     @State private var isEditing: Bool = false
     @State private var showLinkNotValidOrNotExist: Bool = false
+    /// A pick dialog to show once the item sheet has finished closing (set by the sheet's buttons,
+    /// consumed by its `onDismiss`), so the dialog never lands on top of a sheet still animating out.
+    @State private var dialogAfterItemSheet: ItemSheetFollowUp?
     @StateObject private var viewModel: WishlistDetailViewController = WishlistDetailViewController()
     @Binding var navigationPath: NavigationPath
     @Namespace private var ns
@@ -98,7 +101,7 @@ struct WishlistDetailView: View {
                 
             }
         }
-        .sheet(isPresented: $viewModel.showBottomSheet) {
+        .sheet(isPresented: $viewModel.showBottomSheet, onDismiss: presentDialogAfterItemSheet) {
             bottomSheet()
                 .onPreferenceChange(SheetHeightPreferenceKey.self) { height in
                     sheetHeight = height
@@ -757,10 +760,12 @@ struct WishlistDetailView: View {
         ItemPickControl(
             action: viewModel.pickAction(for: viewModel.itemSelected),
             onPick: {
-                presentAfterSheetDismissal { viewModel.showReserveConfirmation = true }
+                dialogAfterItemSheet = .reserveConfirmation
+                viewModel.showBottomSheet = false
             },
             onUnpick: {
-                presentAfterSheetDismissal { viewModel.showUnpickConfirmation = true }
+                dialogAfterItemSheet = .unpickConfirmation
+                viewModel.showBottomSheet = false
             }
         )
     }
@@ -773,12 +778,18 @@ struct WishlistDetailView: View {
         }
     }
 
-    /// Closes the item sheet, then shows a dialog once the sheet's dismissal animation is over.
-    private func presentAfterSheetDismissal(_ present: @escaping @MainActor () -> Void) {
-        viewModel.showBottomSheet = false
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(300))
-            present()
+    private func presentDialogAfterItemSheet() {
+        guard let followUp = dialogAfterItemSheet else { return }
+        dialogAfterItemSheet = nil
+        switch followUp {
+        case .reserveConfirmation: viewModel.showReserveConfirmation = true
+        case .unpickConfirmation: viewModel.showUnpickConfirmation = true
         }
     }
+}
+
+/// Dialogs the item sheet hands off to the Detail screen once it has closed.
+private enum ItemSheetFollowUp {
+    case reserveConfirmation
+    case unpickConfirmation
 }

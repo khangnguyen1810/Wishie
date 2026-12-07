@@ -25,6 +25,25 @@ extension UserDefaultsSharingTests {
             #expect(mockService.lastCreatedWishlist?.themeColor == "coral", "the preselected theme is sent")
         }
 
+        // Owner report: picked Mint on the Vibe step, Home showed Green.
+        @Test func saveItemSendsTheThemeAndGiftOrderShownInThePreview() async throws {
+            UserDefaults.standard.set("u1", forKey: WishieConstants.userIdKey)
+            defer { UserDefaults.standard.removeObject(forKey: WishieConstants.userIdKey) }
+            let mockService = MockWishlistService()
+            let viewModel = CreateWishlistViewModel(createWishListService: mockService)
+            viewModel.name = "Test wl"
+            viewModel.items = ["PS5 controller", "Pan", "Shopee", "Kohaku r1"].map { WishlistItem(name: $0) }
+            viewModel.selectedTheme = .mint
+            let preview = viewModel.draftWishlist(userId: "u1")
+
+            _ = try await viewModel.saveItem()
+
+            let sent = try #require(mockService.lastCreatedWishlist)
+            #expect(sent.themeColor == "mint")
+            #expect(sent.theme == preview.theme)
+            #expect(sent.items.map(\.id) == preview.items.map(\.id))
+        }
+
         @Test func saveItemThrowsWhenTheServiceFails() async throws {
             UserDefaults.standard.set("u1", forKey: WishieConstants.userIdKey)
             defer { UserDefaults.standard.removeObject(forKey: WishieConstants.userIdKey) }

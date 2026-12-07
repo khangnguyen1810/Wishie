@@ -130,7 +130,7 @@ final class WishlistService: WishlistServiceProtocol {
                         name: newName,
                         description: newDescription,
                         price: newPrice,
-                        link: newLink,
+                        itemLink: newLink,
                         imageLink: newImageLink
                     )
                 ))

@@ -48,7 +48,7 @@ struct EditWishlistItemRequest: Encodable {
     let name: String?
     let description: String?
     let price: String?
-    let link: String?
+    let itemLink: String?
     let imageLink: String?
 }
 

@@ -385,9 +385,9 @@ private func hasImage(_ item: WishlistItem) -> Bool {
 
 /// Flat photos with awkward shapes: a wide banner and a tall product shot are the ones that
 /// used to spill out of their tiles.
-private func previewPhoto(width: CGFloat, height: CGFloat, colorName: String) -> UIImage {
+private func previewPhoto(width: CGFloat, height: CGFloat, color: ColorResource) -> UIImage {
     UIGraphicsImageRenderer(size: CGSize(width: width, height: height)).image { context in
-        (UIColor(named: colorName) ?? .gray).setFill()
+        UIColor(resource: color).setFill()
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
     }
 }
@@ -398,10 +398,10 @@ private func previewMoodboardWishlist() -> WishlistModel {
     name: "Test wl",
     dueDate: Calendar.current.date(byAdding: .day, value: 31, to: Date()) ?? Date(),
     items: [
-        WishlistItem(name: "PS5 controller", localImage: previewPhoto(width: 600, height: 900, colorName: "lightYellow")),
-        WishlistItem(name: "Bánh khọt pan", localImage: previewPhoto(width: 800, height: 800, colorName: "wishiePink")),
-        WishlistItem(name: "Shopee voucher", localImage: previewPhoto(width: 1600, height: 400, colorName: "obError")),
-        WishlistItem(name: "Kohaku r1 · Endgames", localImage: previewPhoto(width: 1200, height: 800, colorName: "darkGrey"))
+        WishlistItem(name: "PS5 controller", localImage: previewPhoto(width: 600, height: 900, color: .lightYellow)),
+        WishlistItem(name: "Bánh khọt pan", localImage: previewPhoto(width: 800, height: 800, color: .wishiePink)),
+        WishlistItem(name: "Shopee voucher", localImage: previewPhoto(width: 1600, height: 400, color: .obError)),
+        WishlistItem(name: "Kohaku r1 · Endgames", localImage: previewPhoto(width: 1200, height: 800, color: .darkGrey))
     ],
     themeColor: GradientTheme.mint.rawValue,
     userCreateId: "u1",

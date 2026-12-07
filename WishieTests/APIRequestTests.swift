@@ -19,7 +19,7 @@ struct APIRequestTests {
     }
 
     @Test func createWishlistRequestEncodesExpectedFieldsIncludingItemsAndDateOnly() throws {
-        let dueDate = try #require(WishieDateFormatting.dateOnly.date(from: "2026-09-01"))
+        let dueDate = try #require(WishieDateFormatting.day(from: "2026-09-01"))
         let item = WishlistItem(id: "i1", name: "Lego", itemLink: "https://shop.example.com", price: "19.99")
         let wishlist = WishlistModel(
             id: "w1",

@@ -132,7 +132,7 @@ enum APIRoute: URLRequestConvertible {
                 "firstName": body.firstName,
                 "lastName": body.lastName,
                 "phone": body.phone,
-                "dateOfBirth": WishieDateFormatting.dateOnly.string(from: body.dateOfBirth)
+                "dateOfBirth": WishieDateFormatting.dayString(from: body.dateOfBirth)
             ])
         case .refresh(let refreshToken):
             return try JSONEncoding.default.encode(request, with: ["refreshToken": refreshToken])

@@ -185,7 +185,7 @@ final class MockWishlistService: WishlistServiceProtocol, @unchecked Sendable {
         if let updateWishlistInfoResult { return updateWishlistInfoResult }
         return .success(WishlistResponse(
             id: wishlistId, name: name, description: description, ownerId: "",
-            dueDate: WishieDateFormatting.dateOnly.string(from: dueDate), colorTheme: themeColor,
+            dueDate: WishieDateFormatting.dayString(from: dueDate), colorTheme: themeColor,
             isArchived: false, createdAt: "", members: nil, items: nil, ownerName: nil
         ))
     }

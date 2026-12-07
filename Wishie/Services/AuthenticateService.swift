@@ -108,7 +108,7 @@ final class AuthenticateService: AuthenticateServiceProtocol {
             firstName: request.firstName,
             lastName: request.lastName,
             phone: request.phone,
-            dateOfBirth: WishieDateFormatting.dateOnly.string(from: request.dateOfBirth)
+            dateOfBirth: WishieDateFormatting.dayString(from: request.dateOfBirth)
         )
         let json = try JSONEncoder().encode(body)
         let session: AuthSession = try await apiClient.send(.post("/auth/signup", json: json))
@@ -214,7 +214,7 @@ final class AuthenticateService: AuthenticateServiceProtocol {
             let phone: String
             let dateOfBirth: String
         }
-        let json = try JSONEncoder().encode(RequestBody(firstName: firstName, lastName: lastName, phone: phone, dateOfBirth: WishieDateFormatting.dateOnly.string(from: dateOfBirth)))
+        let json = try JSONEncoder().encode(RequestBody(firstName: firstName, lastName: lastName, phone: phone, dateOfBirth: WishieDateFormatting.dayString(from: dateOfBirth)))
         let _: ProfileResponse = try await apiClient.send(.patch("/profiles/me", json: json))
     }
 

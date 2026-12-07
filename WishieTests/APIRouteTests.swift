@@ -50,7 +50,7 @@ struct APIRouteTests {
         signUp.email = "ada@example.com"
         signUp.phone = "123"
         signUp.password = "password1"
-        signUp.dateOfBirth = WishieDateFormatting.dateOnly.date(from: "1990-01-01")!
+        signUp.dateOfBirth = WishieDateFormatting.day(from: "1990-01-01")!
 
         let request = try APIRoute.signup(signUp).asURLRequest()
 

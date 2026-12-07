@@ -170,7 +170,7 @@ struct WishlistServiceAPITests {
         let stub = StubAPIService()
         stub.sendResults = [sampleWishlistResponse(id: "w1")]
         let service = WishlistService(apiService: stub)
-        let dueDate = try #require(WishieDateFormatting.dateOnly.date(from: "2026-09-01"))
+        let dueDate = try #require(WishieDateFormatting.day(from: "2026-09-01"))
 
         let result = try await service.updateWishlistInfo(
             wishlistId: "w1", name: "Birthday", description: "Party", dueDate: dueDate, themeColor: "coral"

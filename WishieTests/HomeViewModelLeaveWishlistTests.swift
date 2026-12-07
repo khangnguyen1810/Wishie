@@ -40,5 +40,46 @@ extension UserDefaultsSharingTests {
             #expect(viewModel.errorMessage == "Not a member of this wishlist")
             #expect(viewModel.isShowError)
         }
+
+        @Test func leavingAnnouncesTheLeftWishlistSoAnOpenDetailScreenCanClose() async throws {
+            let center = NotificationCenter()
+            let received = LeftWishlistRecorder()
+            let token = center.addObserver(forName: .wishieDidLeaveWishlist, object: nil, queue: nil) { note in
+                received.append(note.userInfo?[WishlistMembershipEvent.wishlistIdKey] as? String)
+            }
+            defer { center.removeObserver(token) }
+            let viewModel = HomeViewModel(service: MockWishlistService(), notificationCenter: center)
+
+            await viewModel.leaveWishlist(wishlistId: "joined")
+
+            #expect(received.ids == ["joined"])
+        }
+
+        @Test func aFailedLeaveDoesNotAnnounceAnything() async throws {
+            let center = NotificationCenter()
+            let received = LeftWishlistRecorder()
+            let token = center.addObserver(forName: .wishieDidLeaveWishlist, object: nil, queue: nil) { note in
+                received.append(note.userInfo?[WishlistMembershipEvent.wishlistIdKey] as? String)
+            }
+            defer { center.removeObserver(token) }
+            let mock = MockWishlistService()
+            mock.leaveWishlistResult = .failure(.server(statusCode: 403, message: "Owner cannot leave", error: "Forbidden"))
+            let viewModel = HomeViewModel(service: mock, notificationCenter: center)
+
+            await viewModel.leaveWishlist(wishlistId: "mine")
+
+            #expect(received.ids.isEmpty)
+        }
     }
+}
+
+/// Collects ids from a `NotificationCenter` observer block, which is `@Sendable`.
+private final class LeftWishlistRecorder: @unchecked Sendable {
+    // @unchecked: `post` delivers synchronously on the posting thread and each test reads `ids`
+    // only after awaiting the call that posts, so there is no concurrent access; the lock is belt
+    // and braces.
+    private let lock = NSLock()
+    private var storage: [String?] = []
+    var ids: [String?] { lock.withLock { storage } }
+    func append(_ id: String?) { lock.withLock { storage.append(id) } }
 }

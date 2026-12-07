@@ -62,8 +62,11 @@ final class MockWishlistService: WishlistServiceProtocol, @unchecked Sendable {
 
     // MARK: - Unused by these tests; minimal stub bodies.
 
+    var getWishlistResult: Result<WishlistModel, WishieError> = .success(WishlistModel(name: "", userCreateId: ""))
+    private(set) var getWishlistCallCount = 0
     func getWishlist(by id: String) async throws -> Result<WishlistModel, WishieError> {
-        .success(WishlistModel(name: "", userCreateId: ""))
+        getWishlistCallCount += 1
+        return getWishlistResult
     }
 
     var joinWishlistResult: Result<String, WishieError> = .success("w1")
@@ -145,8 +148,22 @@ final class MockWishlistService: WishlistServiceProtocol, @unchecked Sendable {
         return try outcome.get()
     }
 
+    /// When set, returned instead of the default success echoing the item back as picked.
+    var pickItemResult: Result<WishlistItem, WishieError>?
+    private(set) var pickedItemIds: [String] = []
     func pickItem(wishlistId: String, itemId: String) async throws -> Result<WishlistItem, WishieError> {
-        .success(WishlistItem(id: itemId, name: ""))
+        pickedItemIds.append(itemId)
+        if let pickItemResult { return pickItemResult }
+        return .success(WishlistItem(id: itemId, name: "", isPicked: true))
+    }
+
+    /// When set, returned instead of the default success echoing the item back as released.
+    var unpickItemResult: Result<WishlistItem, WishieError>?
+    private(set) var unpickedItemIds: [String] = []
+    func unpickItem(wishlistId: String, itemId: String) async throws -> Result<WishlistItem, WishieError> {
+        unpickedItemIds.append(itemId)
+        if let unpickItemResult { return unpickItemResult }
+        return .success(WishlistItem(id: itemId, name: "", pickedUserId: nil, isPicked: false))
     }
 
     func updateWishlistItem(wishlistId: String, itemId: String, newName: String?, newDescription: String?, newImage: UIImage?, newImageLink: String?, newPrice: String?, newLink: String?) async throws -> Result<WishlistItem, WishieError> {

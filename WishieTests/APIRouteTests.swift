@@ -134,6 +134,15 @@ struct APIRouteTests {
         #expect(request.httpBody == nil)
     }
 
+    @Test func unpickItemBuildsAnAuthenticatedDELETEWithNoBody() throws {
+        let request = try APIRoute.unpickItem(wishlistId: "w1", itemId: "i1").asURLRequest()
+
+        #expect(request.httpMethod == "DELETE")
+        #expect(request.url?.path == "/wishlists/w1/items/i1/pick")
+        #expect(request.value(forHTTPHeaderField: APIRoute.requiresAuthHeader) == "true")
+        #expect(request.httpBody == nil)
+    }
+
     @Test func nonUploadRoutesHaveNoMultipartFormData() {
         #expect(APIRoute.getWishlists.multipartFormData == nil)
     }

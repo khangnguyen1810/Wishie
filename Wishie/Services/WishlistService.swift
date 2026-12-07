@@ -25,6 +25,9 @@ protocol WishlistServiceProtocol: Sendable {
     func getUserWishlists() async throws -> [WishlistModel]
     func getProfile(id: String) async throws -> UserModel
     func pickItem(wishlistId: String, itemId: String) async throws -> Result<WishlistItem, WishieError>
+    /// `DELETE /wishlists/:wishlistId/items/:itemId/pick`. Releases the caller's own pick and returns
+    /// the released item. A 403 means someone else holds the pick.
+    func unpickItem(wishlistId: String, itemId: String) async throws -> Result<WishlistItem, WishieError>
     func updateWishlistItem(wishlistId: String,itemId: String,newName: String?,newDescription: String?,newImage: UIImage?,newImageLink: String?,newPrice: String?, newLink: String?) async throws -> Result<WishlistItem, WishieError>
     func deleteWishlist(wishlistId: String) async throws -> Result<Bool, WishieError>
     func updateWishlistInfo(wishlistId: String, name: String, description: String, dueDate: Date, themeColor: String?) async throws -> Result<WishlistResponse, WishieError>
@@ -209,6 +212,15 @@ final class WishlistService: WishlistServiceProtocol {
         }
     }
     
+    func unpickItem(wishlistId: String, itemId: String) async throws -> Result<WishlistItem, WishieError> {
+        do {
+            let response: WishlistItemResponse = try await apiService.send(.unpickItem(wishlistId: wishlistId, itemId: itemId))
+            return .success(WishlistItem(response: response))
+        } catch {
+            return .failure(WishieError(error))
+        }
+    }
+
     func deleteWishlist(wishlistId: String) async throws -> Result<Bool, WishieError> {
         do {
             let response: DeleteResponse = try await apiService.send(.deleteWishlist(wishlistId: wishlistId))
@@ -251,8 +263,9 @@ final class WishlistService: WishlistServiceProtocol {
         }
     }
 
-    /// `POST /wishlists/:id/leave`. The backend removes the caller's membership; a 404 means the
-    /// caller is no longer a member (e.g. they already left on another device).
+    /// `POST /wishlists/:id/leave`. The backend removes the caller's membership and releases every
+    /// item they had picked; a 403 means the caller is the owner, a 404 that they're no longer a
+    /// member (e.g. they already left on another device).
     func leaveWishlist(wishListId: String) async throws -> Result<Bool, WishieError> {
         do {
             let response: DeleteResponse = try await apiService.send(.leaveWishlist(wishlistId: wishListId))

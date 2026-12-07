@@ -280,12 +280,6 @@ struct WishlistDetailView: View {
             message: "You've left this wishlist, so its gifts can't be picked from here.",
             onOk: { close() }
         )
-        .onReceive(NotificationCenter.default.publisher(for: .wishieDidLeaveWishlist)) { notification in
-            // The user left this list (its picks are already released server-side), so there is
-            // nothing left here they can act on.
-            guard WishlistMembershipEvent.leftWishlistId(from: notification) == viewModel.wishlistInfo.id else { return }
-            close()
-        }
         .task {
             let id = wishlistId ?? wishlist?.id
             guard let id else { return }

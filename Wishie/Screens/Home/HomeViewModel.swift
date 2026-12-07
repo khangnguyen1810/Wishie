@@ -55,11 +55,9 @@ final class HomeViewModel: ObservableObject {
     /// retrying can't fix it, so it is never shown as a load failure.
     @Published private(set) var isSessionExpired = false
     private var service: WishlistServiceProtocol
-    private let notificationCenter: NotificationCenter
 
-    init(service: WishlistServiceProtocol = WishlistService(), notificationCenter: NotificationCenter = .default) {
+    init(service: WishlistServiceProtocol = WishlistService()) {
         self.service = service
-        self.notificationCenter = notificationCenter
     }
 
     /// Pass `showLoading: false` from pull-to-refresh: Home shows its own inline refresh indicator,
@@ -133,13 +131,6 @@ final class HomeViewModel: ObservableObject {
             let result = try await service.leaveWishlist(wishListId: wishlistId)
             switch result {
             case .success:
-                // The server has already released this user's picks; tell any Detail screen still
-                // showing the list so it doesn't keep offering actions the user can no longer take.
-                notificationCenter.post(
-                    name: .wishieDidLeaveWishlist,
-                    object: nil,
-                    userInfo: [WishlistMembershipEvent.wishlistIdKey: wishlistId]
-                )
                 await getListWishlist()
             case .failure(let failure):
                 self.errorMessage = failure.localizedDescription

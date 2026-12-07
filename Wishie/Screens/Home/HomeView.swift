@@ -233,7 +233,7 @@ struct HomeView: View {
         }, onCancel: {
             showDeleteConfirm = false
         })
-        .showDialogIfNeeded($showLeaveConfirm, title: "Are you sure to leave this wishlist?", message: "Any gifts you picked in this list will be unpicked so others can choose them. You can join this wishlist later, please come back :3", onOk: {
+        .showDialogIfNeeded($showLeaveConfirm, title: "Are you sure to leave this wishlist?", message: "Any gifts you picked in this list will be unpicked so others can choose them. You can join this wishlist later, please come back :3", showCancel: true, onOk: {
             Task {
                 guard let wishlist = selectedWishlist else { return }
                 await homeViewModel.leaveWishlist(wishlistId: wishlist.0.id)

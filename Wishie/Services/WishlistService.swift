@@ -244,7 +244,7 @@ final class WishlistService: WishlistServiceProtocol {
             let request = EditWishlistRequest(
                 name: name,
                 description: description,
-                dueDate: WishieDateFormatting.dateOnly.string(from: dueDate),
+                dueDate: WishieDateFormatting.dayString(from: dueDate),
                 colorTheme: themeColor)
             let response: WishlistResponse = try await apiService.send(.editWishlist(wishlistId: wishlistId, wishlist: request))
             return .success(response)

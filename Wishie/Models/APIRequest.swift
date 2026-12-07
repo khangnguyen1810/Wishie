@@ -38,7 +38,7 @@ struct CreateWishlistRequest: Encodable {
         self.id = wishlist.id
         self.name = wishlist.name
         self.description = wishlist.description
-        self.dueDate = WishieDateFormatting.dateOnly.string(from: wishlist.dueDate)
+        self.dueDate = WishieDateFormatting.dayString(from: wishlist.dueDate)
         self.colorTheme = wishlist.themeColor
         self.items = wishlist.items.map(CreateWishlistItemRequest.init)
     }

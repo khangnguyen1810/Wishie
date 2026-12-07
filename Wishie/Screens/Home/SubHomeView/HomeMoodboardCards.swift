@@ -229,13 +229,15 @@ struct HomeCompactCard: View {
     private func tile(_ item: WishlistItem?) -> some View {
         if let item {
             ZStack {
-                Color.white
+                Color.wishieWhite
                 if hasImage(item) {
                     WishieProductImage(localImage: item.localImage, url: item.image, placeholderSize: 18)
                 } else {
                     Image(systemName: "gift")
-                        .font(.system(size: 16, weight: .regular))
+                        .font(.wishiesSymbol(16))
                         .foregroundStyle(Color.obInk)
+                        // Scales with Dynamic Type but is capped so it stays inside the fixed 36pt tile.
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 }
             }
         } else {
@@ -320,7 +322,7 @@ struct HomeOwnerAvatar: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(Color.white)
+            Circle().fill(Color.wishieWhite)
             if let url = avatarUrl, !url.isEmpty {
                 // Frame before clipping: an aspect-filled photo otherwise spills past the circle.
                 WishieWebImage(url: url, placeholderSize: size)
@@ -331,12 +333,14 @@ struct HomeOwnerAvatar: View {
                     .font(.wishies(.bold, size * 0.5))
             } else {
                 Image(systemName: "person.fill")
-                    .font(.system(size: size * 0.5))
+                    .font(.wishiesSymbol(size * 0.5))
+                    // Scales with Dynamic Type but is capped so it stays inside the fixed circle.
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
-        .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+        .overlay(Circle().stroke(Color.wishieWhite, lineWidth: 1.5))
         .accessibilityHidden(true)
     }
 }

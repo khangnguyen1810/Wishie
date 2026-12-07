@@ -43,7 +43,7 @@ struct WishListInformationViewModelTests {
         WishListInformationViewModel(
             preview: preview ?? makePreview(),
             service: service,
-            today: Self.today,
+            now: { Self.today },
             calendar: Self.calendar
         )
     }
@@ -137,6 +137,51 @@ struct WishListInformationViewModelTests {
         let dueDate = Self.calendar.date(from: DateComponents(year: 2027, month: 1, day: 25, hour: 9))!
         let stat = makeViewModel(preview: makePreview(dueDate: dueDate)).dueDateStat
         #expect(stat == JoinStat(value: "25 Jan", caption: "Mon · 2027", accessibilityLabel: "Due Monday, 25 January 2027"))
+    }
+
+    // MARK: - Midnight and time zones
+
+    private static let losAngeles: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        return calendar
+    }()
+
+    private static func laDate(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        losAngeles.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+
+    /// 23:30 on 5 Dec in Los Angeles is already 6 Dec in UTC; the tile must follow the calendar's
+    /// zone, not UTC, or the date disagrees with the countdown.
+    @Test func countdownAndDateUseTheCalendarsTimeZoneJustBeforeMidnight() {
+        let viewModel = WishListInformationViewModel(
+            preview: makePreview(dueDate: Self.laDate(5, 23, 30)),
+            service: MockWishlistService(),
+            now: { Self.laDate(4, 23, 59) },
+            calendar: Self.losAngeles
+        )
+
+        #expect(viewModel.countdownStat == JoinStat(value: "1", caption: "day left", accessibilityLabel: "1 day left"))
+        #expect(viewModel.dueDateStat == JoinStat(value: "5 Dec", caption: "Sat · 2026", accessibilityLabel: "Due Saturday, 5 December 2026"))
+    }
+
+    /// The screen can stay open (or sit in the background) across midnight; refreshing must
+    /// re-read the clock instead of keeping the countdown computed at init.
+    @Test func refreshDatesRecomputesTheCountdownAfterMidnight() {
+        var now = Self.laDate(4, 23, 59)
+        let viewModel = WishListInformationViewModel(
+            preview: makePreview(dueDate: Self.laDate(5, 23, 30)),
+            service: MockWishlistService(),
+            now: { now },
+            calendar: Self.losAngeles
+        )
+        #expect(viewModel.countdownStat.value == "1")
+
+        now = Self.laDate(5, 0, 1)
+        viewModel.refreshDates()
+
+        #expect(viewModel.countdownStat == JoinStat(value: "Today!", caption: "event day", accessibilityLabel: "The event is today"))
+        #expect(viewModel.dueDateStat.value == "5 Dec")
     }
 
     // MARK: - Description
@@ -239,5 +284,32 @@ struct WishListInformationViewModelTests {
 
         #expect(viewModel.joinedWishlistId == "w1")
         #expect(viewModel.joinFailed == false)
+    }
+
+    @Test func joinTransportFailureAsksToCheckTheConnection() async {
+        let mockService = MockWishlistService()
+        mockService.joinWishlistResult = .failure(WishieError.transport("offline"))
+        let viewModel = makeViewModel(service: mockService)
+
+        await viewModel.join()
+
+        #expect(viewModel.joinFailed == true)
+        #expect(viewModel.joinErrorMessage == "Can't reach Wishie right now. Check your connection and try again.")
+    }
+
+    @Test(arguments: [
+        WishieError.server(statusCode: 500, message: "Boom"),
+        WishieError.invalidResponse,
+        WishieError.unknown("?"),
+    ])
+    func joinOtherFailuresShowTheGenericRetryMessage(error: WishieError) async {
+        let mockService = MockWishlistService()
+        mockService.joinWishlistResult = .failure(error)
+        let viewModel = makeViewModel(service: mockService)
+
+        await viewModel.join()
+
+        #expect(viewModel.joinFailed == true)
+        #expect(viewModel.joinErrorMessage == "You currently can't join this wishlist. Please try again.")
     }
 }

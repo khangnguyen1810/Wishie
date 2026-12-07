@@ -13,6 +13,7 @@ struct WishListInformationView: View {
     @Binding var path: NavigationPath
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var viewModel: WishListInformationViewModel
     @State private var hasAppeared = false
 
@@ -76,6 +77,13 @@ struct WishListInformationView: View {
         .navigationBarBackButtonHidden()
         .toolbar(.hidden, for: .navigationBar)
         .onAppear(perform: appear)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { viewModel.refreshDates() }
+        }
+        // Covers the screen staying open in the foreground past midnight.
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            viewModel.refreshDates()
+        }
         .showFullScreenDialog($viewModel.isLoading)
         .showDialogIfNeeded($viewModel.joinFailed, title: "Can not join", message: viewModel.joinErrorMessage)
         .onChange(of: viewModel.joinedWishlistId) { _, wishlistId in
@@ -99,6 +107,7 @@ struct WishListInformationView: View {
     }
 
     private func appear() {
+        viewModel.refreshDates()
         guard !hasAppeared else { return }
         guard !reduceMotion else {
             hasAppeared = true

@@ -48,20 +48,27 @@ final class WishListInformationViewModel: ObservableObject {
     // MARK: Stat tiles and description
 
     let giftStat: JoinStat
-    let countdownStat: JoinStat
-    let dueDateStat: JoinStat
+    /// Depends on "today", so it is recomputed by `refreshDates()` rather than fixed at init:
+    /// the screen can stay open, or sit in the background, across midnight.
+    @Published private(set) var countdownStat: JoinStat
+    @Published private(set) var dueDateStat: JoinStat
     let descriptionText: String?
 
     private let service: WishlistServiceProtocol
+    private let now: () -> Date
+    private let calendar: Calendar
 
     init(
         preview: WishlistJoinPreview,
         service: WishlistServiceProtocol = WishlistService(),
-        today: Date = Date(),
-        calendar: Calendar = .current
+        now: @escaping () -> Date = Date.init,
+        // Autoupdating so a time zone change while the app runs is picked up on the next refresh.
+        calendar: Calendar = .autoupdatingCurrent
     ) {
         self.preview = preview
         self.service = service
+        self.now = now
+        self.calendar = calendar
 
         let trimmedOwner = preview.ownerName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let owner = trimmedOwner.isEmpty ? nil : trimmedOwner
@@ -81,13 +88,18 @@ final class WishListInformationViewModel: ObservableObject {
         filledMosaicTileCount = min(max(preview.itemCount, 0), 4)
 
         giftStat = Self.giftStat(itemCount: preview.itemCount)
-        countdownStat = Self.countdownStat(
-            HomeCardSummary.countdown(to: preview.dueDate, today: today, calendar: calendar)
-        )
-        dueDateStat = Self.dueDateStat(preview.dueDate, calendar: calendar)
+        (countdownStat, dueDateStat) = Self.dateStats(dueDate: preview.dueDate, today: now(), calendar: calendar)
 
         let trimmedDescription = preview.description.trimmingCharacters(in: .whitespacesAndNewlines)
         descriptionText = trimmedDescription.isEmpty ? nil : trimmedDescription
+    }
+
+    /// Re-reads the clock; the view calls it on appear, on return to the foreground and when
+    /// the calendar day changes.
+    func refreshDates() {
+        let (countdown, dueDate) = Self.dateStats(dueDate: preview.dueDate, today: now(), calendar: calendar)
+        if countdown != countdownStat { countdownStat = countdown }
+        if dueDate != dueDateStat { dueDateStat = dueDate }
     }
 
     func join() async {
@@ -138,6 +150,13 @@ final class WishListInformationViewModel: ObservableObject {
         default:
             return JoinStat(value: "\(itemCount)", caption: "gift ideas", accessibilityLabel: "\(itemCount) gift ideas")
         }
+    }
+
+    private static func dateStats(dueDate: Date, today: Date, calendar: Calendar) -> (countdown: JoinStat, dueDate: JoinStat) {
+        (
+            countdownStat(HomeCardSummary.countdown(to: dueDate, today: today, calendar: calendar)),
+            dueDateStat(dueDate, calendar: calendar)
+        )
     }
 
     private static func countdownStat(_ countdown: HomeCardSummary.Countdown) -> JoinStat {

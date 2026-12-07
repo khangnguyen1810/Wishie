@@ -126,21 +126,36 @@ struct JoinPreviewCard: View {
 
 /// Gifts, countdown and due date. Three equal columns, or full-width rows at accessibility sizes.
 struct JoinStatTiles: View {
-    let stats: [JoinStat]
+    /// Stable tile identity: the labels change with the date and can repeat, so they can't be ids.
+    private enum Kind: CaseIterable {
+        case gifts, countdown, dueDate
+    }
+
+    let gifts: JoinStat
+    let countdown: JoinStat
+    let dueDate: JoinStat
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         if dynamicTypeSize.isAccessibilitySize {
             VStack(spacing: 8) {
-                ForEach(stats, id: \.accessibilityLabel) { JoinStatTile(stat: $0, isRow: true) }
+                ForEach(Kind.allCases, id: \.self) { JoinStatTile(stat: stat($0), isRow: true) }
             }
         } else {
             HStack(spacing: 8) {
-                ForEach(stats, id: \.accessibilityLabel) { JoinStatTile(stat: $0, isRow: false) }
+                ForEach(Kind.allCases, id: \.self) { JoinStatTile(stat: stat($0), isRow: false) }
             }
             // Equal heights when one caption wraps.
             .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func stat(_ kind: Kind) -> JoinStat {
+        switch kind {
+        case .gifts: gifts
+        case .countdown: countdown
+        case .dueDate: dueDate
         }
     }
 }

@@ -53,7 +53,7 @@ struct WishListInformationView: View {
                     )
                     .opacity(hasAppeared ? 1 : 0)
                     .offset(y: hasAppeared ? 0 : 8)
-                    JoinStatTiles(stats: [viewModel.giftStat, viewModel.countdownStat, viewModel.dueDateStat])
+                    JoinStatTiles(gifts: viewModel.giftStat, countdown: viewModel.countdownStat, dueDate: viewModel.dueDateStat)
                         .padding(.top, 14)
                     if let description = viewModel.descriptionText {
                         JoinDescriptionBlock(text: description)

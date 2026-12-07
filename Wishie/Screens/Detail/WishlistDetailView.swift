@@ -49,11 +49,7 @@ struct WishlistDetailView: View {
                 // fall back to the owner name the detail response already carries.
                 owner: owner?.getFullName() ?? viewModel.wishlistInfo.ownerName
             ) {
-                if isFromInfo {
-                    navigationPath.removeLast(navigationPath.count)
-                } else {
-                    dismiss()
-                }
+                close()
             } content: {
                 VStack (spacing: 20) {
                     headerContent()
@@ -256,6 +252,37 @@ struct WishlistDetailView: View {
                 viewModel.showBottomSheet = true
             }
         )
+        .showDialogIfNeeded(
+            $viewModel.showUnpickConfirmation,
+            title: "Unpick this gift?",
+            message: "Other members will be able to pick \"\(viewModel.itemSelected.name)\" again.",
+            showCancel: true,
+            onOk: {
+                Task {
+                    await viewModel.unpickItem(wishlistId: viewModel.wishlistInfo.id)
+                }
+            },
+            onCancel: {
+                viewModel.showBottomSheet = true
+            }
+        )
+        .showDialogIfNeeded(
+            $viewModel.showAlreadyPickedNotice,
+            title: "Already picked",
+            message: "Someone has already picked this gift. Have a look at the others!"
+        )
+        .showDialogIfNeeded(
+            $viewModel.showNoLongerMemberNotice,
+            title: "You're no longer in this list",
+            message: "You've left this wishlist, so its gifts can't be picked from here.",
+            onOk: { close() }
+        )
+        .onReceive(NotificationCenter.default.publisher(for: .wishieDidLeaveWishlist)) { notification in
+            // The user left this list (its picks are already released server-side), so there is
+            // nothing left here they can act on.
+            guard WishlistMembershipEvent.leftWishlistId(from: notification) == viewModel.wishlistInfo.id else { return }
+            close()
+        }
         .task {
             let id = wishlistId ?? wishlist?.id
             guard let id else { return }
@@ -471,7 +498,11 @@ struct WishlistDetailView: View {
             itemImageBlock()
             itemTextBlock()
 
-            if wishlist?.isOwner() == true {
+            // `viewModel.wishlistInfo` rather than the `wishlist` argument: reached by route there
+            // is no `wishlist`, and the owner would otherwise get member actions (and a Reserve
+            // button the server rejects with 403).
+            let isOwner = viewModel.wishlistInfo.isOwner()
+            if isOwner {
                 ownerActionsRow()
             } else {
                 nonOwnerActionsRow()
@@ -481,10 +512,10 @@ struct WishlistDetailView: View {
                 .fill(Color(hex: "#EFE4C8"))
                 .frame(height: 1)
 
-            if wishlist?.isOwner() == true {
+            if isOwner {
                 deleteItemRow()
             } else {
-                reserveCTAButton()
+                pickControl()
             }
         }
         .padding(.top, 12)
@@ -722,22 +753,32 @@ struct WishlistDetailView: View {
     }
 
     @ViewBuilder
-    func reserveCTAButton() -> some View {
-        let isDisabled = viewModel.itemSelected.isPicked
-        Text("Reserve")
-            .font(.wishies(.bold, 14.5))
-            .foregroundStyle(.black)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 13)
-            .background(
-                Capsule().fill(isDisabled ? Color.lightGrey : Color.wishiePink)
-            )
-            .onTapGesture {
-                guard !isDisabled else { return }
-                viewModel.showBottomSheet = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    viewModel.showReserveConfirmation = true
-                }
+    func pickControl() -> some View {
+        ItemPickControl(
+            action: viewModel.pickAction(for: viewModel.itemSelected),
+            onPick: {
+                presentAfterSheetDismissal { viewModel.showReserveConfirmation = true }
+            },
+            onUnpick: {
+                presentAfterSheetDismissal { viewModel.showUnpickConfirmation = true }
             }
+        )
+    }
+
+    private func close() {
+        if isFromInfo {
+            navigationPath.removeLast(navigationPath.count)
+        } else {
+            dismiss()
+        }
+    }
+
+    /// Closes the item sheet, then shows a dialog once the sheet's dismissal animation is over.
+    private func presentAfterSheetDismissal(_ present: @escaping @MainActor () -> Void) {
+        viewModel.showBottomSheet = false
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            present()
+        }
     }
 }

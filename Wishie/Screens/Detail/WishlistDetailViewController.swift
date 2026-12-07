@@ -26,6 +26,12 @@ class WishlistDetailViewController: ObservableObject {
     )
     @Published var showBottomSheet = false
     @Published var showReserveConfirmation: Bool = false
+    /// A friend picked the item between this screen loading and the user tapping Reserve (409).
+    @Published var showAlreadyPickedNotice: Bool = false
+    @Published var showUnpickConfirmation: Bool = false
+    /// The server rejected a pick action and the list itself is no longer readable (403/404):
+    /// the user left it, possibly on another device. The view closes the screen on OK.
+    @Published var showNoLongerMemberNotice: Bool = false
     @Published var showDeleteConfirmation: Bool = false
     @Published var showReplaceMostDesiredConfirmation: Bool = false
     @Published var memberUsers: [UserModel] = []
@@ -76,31 +82,119 @@ class WishlistDetailViewController: ObservableObject {
         }
     }
     
+    /// Pick and unpick control for the item sheet. The owner check comes from the loaded list's
+    /// members, so it also works when the screen was reached by route without a `WishlistModel`.
+    func pickAction(for item: WishlistItem) -> ItemPickAction {
+        ItemPickAction.resolve(
+            item: item,
+            isOwner: wishlistInfo.isOwner(),
+            currentUserId: UserDefaults.standard.string(forKey: WishieConstants.userIdKey)
+        )
+    }
+
+    static let cannotPickMessage = "You can't pick gifts in this list."
+    static let cannotUnpickMessage = "Someone else has picked this gift now, so you can't unpick it."
+
     func pickItem(wishlistId: String) async {
+        isShowLoading = true
+        defer { isShowLoading = false }
+        let result: Result<WishlistItem, WishieError>
         do {
-            isShowLoading = true
-            let result =
-            try await wishlistService
-                .pickItem(wishlistId: wishlistId, itemId: itemSelected.id)
-            switch result {
-            case .success(_):
-                isShowLoading = false
-                isChoosed = true
-                Task {
-                    await getDetailWishlist(wishlistId: wishlistId)
-                }
-            case .failure(let failure):
-                isShowLoading = false
-                errorMessage = failure.localizedDescription
-                isShowError = true
-            }
+            result = try await wishlistService.pickItem(wishlistId: wishlistId, itemId: itemSelected.id)
         } catch {
-            isShowLoading = false
-            errorMessage = error.localizedDescription
-            isShowError = true
+            result = .failure(WishieError(error))
+        }
+        switch result {
+        case .success(let pickedItem):
+            // Also the answer when the user already held this pick (the server is idempotent).
+            isChoosed = true
+            replaceItem(with: pickedItem)
+            await getDetailWishlist(wishlistId: wishlistId)
+        case .failure(let failure) where failure.statusCode == 409:
+            // Not an error from the user's point of view: someone else simply got there first.
+            // Reload so the item shows as taken, then explain gently.
+            guard await reloadAfterRejection(wishlistId: wishlistId) else { return }
+            showAlreadyPickedNotice = true
+        case .failure(let failure) where failure.statusCode == 403:
+            // Owner, or no longer a member. The reload tells the two apart.
+            guard await reloadAfterRejection(wishlistId: wishlistId) else { return }
+            showError(message: Self.cannotPickMessage)
+        case .failure(let failure):
+            showError(message: failure.localizedDescription)
         }
     }
-    
+
+    func unpickItem(wishlistId: String) async {
+        isShowLoading = true
+        defer { isShowLoading = false }
+        let result: Result<WishlistItem, WishieError>
+        do {
+            result = try await wishlistService.unpickItem(wishlistId: wishlistId, itemId: itemSelected.id)
+        } catch {
+            result = .failure(WishieError(error))
+        }
+        switch result {
+        case .success(let releasedItem):
+            replaceItem(with: releasedItem)
+        case .failure(let failure) where failure.statusCode == 403 || failure.statusCode == 404:
+            // What's on screen is stale: someone else holds the pick, the item is gone, or the
+            // user is no longer a member.
+            guard await reloadAfterRejection(wishlistId: wishlistId) else { return }
+            showError(message: failure.statusCode == 403 ? Self.cannotUnpickMessage : failure.localizedDescription)
+        case .failure(let failure):
+            showError(message: failure.localizedDescription)
+        }
+    }
+
+    /// Reloads the list after the server rejected a pick action. Returns `false` when the list
+    /// itself is now off limits (403/404), in which case the user is told and the screen closes.
+    private func reloadAfterRejection(wishlistId: String) async -> Bool {
+        let result: Result<WishlistModel, WishieError>
+        do {
+            result = try await wishlistService.getWishlist(by: wishlistId)
+        } catch {
+            result = .failure(WishieError(error))
+        }
+        switch result {
+        case .success(let wishlist):
+            wishlistInfo = wishlist
+            syncSelectedItemWithList()
+            await fetchMemberUsers()
+            return true
+        case .failure(let failure) where failure.statusCode == 403 || failure.statusCode == 404:
+            showNoLongerMemberNotice = true
+            return false
+        case .failure:
+            // Couldn't refresh (offline, 5xx): still explain why the action didn't go through.
+            return true
+        }
+    }
+
+    /// Swaps the server's copy of an item into both the grid and the open sheet. Keeps the local
+    /// fields the pick endpoints don't change if the response is missing them.
+    private func replaceItem(with updated: WishlistItem) {
+        if let index = wishlistInfo.items.firstIndex(where: { $0.id == updated.id }) {
+            var merged = wishlistInfo.items[index]
+            merged.isPicked = updated.isPicked
+            merged.pickedUserId = updated.pickedUserId
+            wishlistInfo.items[index] = merged
+        }
+        if itemSelected.id == updated.id {
+            itemSelected.isPicked = updated.isPicked
+            itemSelected.pickedUserId = updated.pickedUserId
+        }
+    }
+
+    private func syncSelectedItemWithList() {
+        guard let fresh = wishlistInfo.items.first(where: { $0.id == itemSelected.id }) else { return }
+        itemSelected = fresh
+    }
+
+    private func showError(message: String) {
+        errorMessage = message
+        isShowError = true
+    }
+
     func fetchMemberUsers() async {
         if !wishlistInfo.memberProfiles.isEmpty {
             memberUsers = Array(wishlistInfo.memberProfiles.values)

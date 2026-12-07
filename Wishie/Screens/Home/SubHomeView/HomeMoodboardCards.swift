@@ -76,7 +76,7 @@ struct HomeFeaturedCard: View {
         return ZStack {
             Color.white
             if let item, hasImage(item) {
-                WishieProductImage(localImage: item.localImage, url: item.image, placeholderSize: 60)
+                HomeCardTilePhoto(item: item, placeholderSize: 60)
             } else {
                 Image(systemName: "gift")
                     .font(.system(size: 60, weight: .light))
@@ -123,7 +123,7 @@ struct HomeFeaturedCard: View {
         ZStack {
             Color(hex: theme.tile)
             if let item, hasImage(item) {
-                WishieProductImage(localImage: item.localImage, url: item.image, placeholderSize: 28)
+                HomeCardTilePhoto(item: item, placeholderSize: 28)
                     .opacity(dimmed(item) ? 0.5 : 1)
             } else if item != nil {
                 Image(systemName: "gift")
@@ -231,7 +231,7 @@ struct HomeCompactCard: View {
             ZStack {
                 Color.wishieWhite
                 if hasImage(item) {
-                    WishieProductImage(localImage: item.localImage, url: item.image, placeholderSize: 18)
+                    HomeCardTilePhoto(item: item, placeholderSize: 18)
                 } else {
                     Image(systemName: "gift")
                         .font(.wishiesSymbol(16))
@@ -284,6 +284,22 @@ struct WishlistCompactMosaic<Tile: View>: View {
 }
 
 // MARK: - Shared pieces
+
+/// A gift photo cropped to exactly the space its tile is offered. A bare aspect-fill image reports
+/// its whole scaled size instead, so a wide photo (a Shopee banner) or a tall one pushed its tile,
+/// and the column beside it, out past the card's edge.
+struct HomeCardTilePhoto: View {
+    let item: WishlistItem
+    let placeholderSize: CGFloat
+
+    var body: some View {
+        Color.clear
+            .overlay {
+                WishieProductImage(localImage: item.localImage, url: item.image, placeholderSize: placeholderSize)
+            }
+            .clipped()
+    }
+}
 
 /// "(M) Minh's wishlist": who the list belongs to, placed right before the list name.
 struct HomeOwnerLine: View {
@@ -363,4 +379,44 @@ struct HomeYoursTag: View {
 
 private func hasImage(_ item: WishlistItem) -> Bool {
     item.localImage != nil || !(item.image ?? "").isEmpty
+}
+
+// MARK: - Previews
+
+/// Flat photos with awkward shapes: a wide banner and a tall product shot are the ones that
+/// used to spill out of their tiles.
+private func previewPhoto(width: CGFloat, height: CGFloat, color: ColorResource) -> UIImage {
+    UIGraphicsImageRenderer(size: CGSize(width: width, height: height)).image { context in
+        UIColor(resource: color).setFill()
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    }
+}
+
+@MainActor
+private func previewMoodboardWishlist() -> WishlistModel {
+    WishlistModel(
+    name: "Test wl",
+    dueDate: Calendar.current.date(byAdding: .day, value: 31, to: Date()) ?? Date(),
+    items: [
+        WishlistItem(name: "PS5 controller", localImage: previewPhoto(width: 600, height: 900, color: .lightYellow)),
+        WishlistItem(name: "Bánh khọt pan", localImage: previewPhoto(width: 800, height: 800, color: .wishiePink)),
+        WishlistItem(name: "Shopee voucher", localImage: previewPhoto(width: 1600, height: 400, color: .obError)),
+        WishlistItem(name: "Kohaku r1 · Endgames", localImage: previewPhoto(width: 1200, height: 800, color: .darkGrey))
+    ],
+    themeColor: GradientTheme.mint.rawValue,
+    userCreateId: "u1",
+    members: ["u1": .owner]
+    )
+}
+
+#Preview("Featured and compact cards") {
+    let wishlist = previewMoodboardWishlist()
+    return ScrollView {
+        VStack(spacing: 16) {
+            HomeFeaturedCard(wishlist: wishlist, owner: UserModel(), isOwnList: true, currentUserId: "u1")
+            HomeCompactCard(wishlist: wishlist, owner: UserModel(), isOwnList: true, currentUserId: "u1")
+        }
+        .padding(20)
+    }
+    .background(Color.obScreenBg)
 }

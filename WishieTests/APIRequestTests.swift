@@ -19,7 +19,7 @@ struct APIRequestTests {
     }
 
     @Test func createWishlistRequestEncodesExpectedFieldsIncludingItemsAndDateOnly() throws {
-        let dueDate = try #require(WishieDateFormatting.dateOnly.date(from: "2026-09-01"))
+        let dueDate = try #require(WishieDateFormatting.day(from: "2026-09-01"))
         let item = WishlistItem(id: "i1", name: "Lego", itemLink: "https://shop.example.com", price: "19.99")
         let wishlist = WishlistModel(
             id: "w1",
@@ -43,5 +43,28 @@ struct APIRequestTests {
         let items = try #require(json["items"] as? [[String: Any]])
         #expect(items.count == 1)
         #expect(items[0]["id"] as? String == "i1")
+    }
+
+    // The Vibe step's chosen theme must reach the server unchanged, whichever swatch it is.
+    @Test(arguments: GradientTheme.allCases)
+    func createWishlistRequestSendsTheChosenTheme(_ theme: GradientTheme) throws {
+        var wishlist = WishlistModel(name: "Test wl", userCreateId: "u1")
+        wishlist.theme = theme
+
+        let request = try APIRoute.createWishlist(CreateWishlistRequest(wishlist)).asURLRequest()
+        let body = try #require(request.httpBody)
+        let json = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+
+        #expect(json["colorTheme"] as? String == theme.rawValue)
+    }
+
+    @Test(arguments: GradientTheme.allCases)
+    func wishlistResponseMapsTheStoredThemeBack(_ theme: GradientTheme) {
+        let response = WishlistResponse(
+            id: "w1", name: "Test wl", description: "", ownerId: "u1",
+            dueDate: "2027-01-07T00:00:00.000Z", colorTheme: theme.rawValue, isArchived: false,
+            createdAt: "2026-12-07T06:25:00.000Z", members: nil, items: nil, ownerName: nil
+        )
+        #expect(WishlistModel(response: response).theme == theme)
     }
 }

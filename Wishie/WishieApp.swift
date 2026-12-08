@@ -46,7 +46,8 @@ struct WishieApp: App {
                     LocationManager.shared.requestPermission()
                 }
             .onOpenURL { url in
-                GIDSignIn.sharedInstance.handle(url)
+                if GIDSignIn.sharedInstance.handle(url) { return }
+                if let link = WidgetLink(url: url) { coordinator.open(link) }
             }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .background else { return }

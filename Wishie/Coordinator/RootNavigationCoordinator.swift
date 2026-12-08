@@ -2,7 +2,13 @@ import SwiftUI
 import Combine
 
 class RootNavigationCoordinator: ObservableObject {
-    @Published var appState: AppState = .welcome
+    @Published var appState: AppState = .welcome {
+        didSet { applyHeldLinkIfNeeded() }
+    }
+    /// A deep link waiting for Home to consume it.
+    @Published private(set) var pendingLink: WidgetLink?
+    /// A link that arrived before sign-in/interests setup finished; released once authenticated.
+    private var heldLink: WidgetLink?
     private let authViewModel: AuthViewModel
     private var cancellables = Set<AnyCancellable>()
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding: Bool = false
@@ -29,6 +35,36 @@ class RootNavigationCoordinator: ObservableObject {
                 self?.updateAppState()
             }
             .store(in: &cancellables)
+    }
+
+    func open(_ link: WidgetLink) {
+        switch appState {
+        case .welcome, .unauthenticated:
+            return
+        case .interestsSetup:
+            heldLink = link
+        case .authenticated:
+            pendingLink = link
+        }
+    }
+
+    func consumePendingLink() -> WidgetLink? {
+        defer { pendingLink = nil }
+        return pendingLink
+    }
+
+    private func applyHeldLinkIfNeeded() {
+        switch appState {
+        case .authenticated:
+            guard let heldLink else { return }
+            pendingLink = heldLink
+            self.heldLink = nil
+        case .welcome, .unauthenticated:
+            heldLink = nil
+            pendingLink = nil
+        case .interestsSetup:
+            break
+        }
     }
 
     func completeOnboarding() {

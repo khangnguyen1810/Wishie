@@ -15,6 +15,7 @@ enum SheetType: String, Identifiable {
 
 struct HomeView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
+    @EnvironmentObject private var coordinator: RootNavigationCoordinator
     @StateObject var homeViewModel: HomeViewModel = HomeViewModel()
     @State private var isShowError = false
     @State private var isShowLoading = false
@@ -164,7 +165,12 @@ struct HomeView: View {
                     EmptyView()
                 }
             }
+            .onChange(of: coordinator.pendingLink) { _, _ in
+                applyPendingLink()
+            }
             .task {
+                // Cold launch: the link may have been set before this view started observing.
+                applyPendingLink()
                 // Not awaited before the list: checkToken() (launch) and login/sign-up/Google
                 // Sign-In already load the profile, so waiting on it here only delayed the list.
                 await homeViewModel.getListWishlist()
@@ -249,6 +255,17 @@ struct HomeView: View {
 
     /// Pull-to-refresh. Runs in an unstructured Task so SwiftUI cancelling the refreshable
     /// action doesn't propagate into the network request.
+    private func applyPendingLink() {
+        guard let link = coordinator.consumePendingLink() else { return }
+        switch link {
+        case .wishlist(let id):
+            path = NavigationPath()
+            path.append(Route.wishListDetailScreen(wishlistId: id, isFromInfo: false))
+        case .create:
+            path.append(Route.createNew)
+        }
+    }
+
     private func refreshList() async {
         // Not awaited: a profile retry must not hold up the list or the refresh indicator.
         Task { await authViewModel.reloadProfileIfLoadFailed() }

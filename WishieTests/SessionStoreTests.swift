@@ -14,7 +14,7 @@ struct SessionStoreTests {
     }
 
     @Test func savedSessionIsReturnedByCurrent() async {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         let session = sampleSession()
 
         await store.save(session)
@@ -24,7 +24,7 @@ struct SessionStoreTests {
     }
 
     @Test func currentReturnsNilWhenNothingSaved() async {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
 
         let loaded = await store.current()
 
@@ -32,7 +32,7 @@ struct SessionStoreTests {
     }
 
     @Test func clearRemovesTheSession() async {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         await store.save(sampleSession())
 
         await store.clear()
@@ -42,7 +42,7 @@ struct SessionStoreTests {
     }
 
     @Test func refreshedSessionPersistsTheNewSession() async throws {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         await store.save(sampleSession())
         let newSession = sampleSession(accessToken: "new", refreshToken: "new-refresh")
 
@@ -54,7 +54,7 @@ struct SessionStoreTests {
     }
 
     @Test func concurrentRefreshCallsShareOneInFlightAttempt() async throws {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         await store.save(sampleSession())
 
         actor CallCounter {
@@ -81,7 +81,7 @@ struct SessionStoreTests {
     }
 
     @Test func concurrentRefreshRejectionIsUniformlySessionExpiredForAllCallers() async {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         await store.save(sampleSession())
 
         actor CallCounter {
@@ -128,7 +128,7 @@ struct SessionStoreTests {
     }
 
     @Test func refreshRejectionClearsTheStoredSession() async {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         await store.save(sampleSession())
 
         do {
@@ -143,7 +143,7 @@ struct SessionStoreTests {
     }
 
     @Test func logoutDuringInFlightRefreshDoesNotResurrectTheSession() async {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         await store.save(sampleSession())
         let newSession = sampleSession(accessToken: "new", refreshToken: "new-refresh")
 
@@ -170,7 +170,7 @@ struct SessionStoreTests {
     }
 
     @Test func refreshWithNoStoredSessionThrowsSessionExpired() async {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
 
         do {
             _ = try await store.refreshedSession { _ in
@@ -193,7 +193,7 @@ struct SessionStoreTests {
     }
 
     @Test func validSessionReturnsTheStoredSessionWithoutRefreshingWhenTheTokenIsFresh() async throws {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         let session = sampleSession(accessToken: TestJWT.valid())
         await store.save(session)
 
@@ -206,7 +206,7 @@ struct SessionStoreTests {
     }
 
     @Test func validSessionRefreshesFirstWhenTheTokenHasExpired() async throws {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         await store.save(sampleSession(accessToken: TestJWT.expired(), refreshToken: "old-refresh"))
         let fresh = sampleSession(accessToken: TestJWT.valid(), refreshToken: "new-refresh")
 
@@ -220,7 +220,7 @@ struct SessionStoreTests {
     }
 
     @Test func validSessionRefreshesWhenTheTokenExpiresWithinTheSafetyMargin() async throws {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         await store.save(sampleSession(accessToken: TestJWT.valid(for: 20)))
         let fresh = sampleSession(accessToken: TestJWT.valid(), refreshToken: "new-refresh")
         let counter = RefreshCounter()
@@ -234,7 +234,7 @@ struct SessionStoreTests {
     }
 
     @Test func manyConcurrentCallersWithAnExpiredTokenShareExactlyOneRefresh() async throws {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         await store.save(sampleSession(accessToken: TestJWT.expired()))
         let fresh = sampleSession(accessToken: TestJWT.valid(), refreshToken: "new-refresh")
         let counter = RefreshCounter()
@@ -258,7 +258,7 @@ struct SessionStoreTests {
     }
 
     @Test func validSessionWithNoStoredSessionThrowsSessionExpired() async {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
 
         await #expect(throws: WishieError.sessionExpired) {
             _ = try await store.validSession { _ in
@@ -273,7 +273,7 @@ struct SessionStoreTests {
     /// A request sent with the old token whose 401 lands after another caller already refreshed
     /// must reuse the new token instead of starting a second refresh.
     @Test func staleRejectedTokenReusesTheAlreadyRefreshedSession() async throws {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         let fresh = sampleSession(accessToken: "already-refreshed", refreshToken: "new-refresh")
         await store.save(fresh)
 
@@ -286,7 +286,7 @@ struct SessionStoreTests {
     }
 
     @Test func rejectionOfTheCurrentTokenRefreshes() async throws {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         await store.save(sampleSession(accessToken: "current"))
         let fresh = sampleSession(accessToken: "new", refreshToken: "new-refresh")
 
@@ -300,7 +300,7 @@ struct SessionStoreTests {
     /// Being offline says nothing about the refresh token: keep the session so the next attempt
     /// (or the next launch) can still refresh, and surface the network error instead of logging out.
     @Test func transportFailureDuringRefreshKeepsTheSessionAndRethrows() async {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         let session = sampleSession(accessToken: TestJWT.expired())
         await store.save(session)
 
@@ -312,7 +312,7 @@ struct SessionStoreTests {
     }
 
     @Test func serviceUnavailableDuringRefreshKeepsTheSession() async {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         let session = sampleSession(accessToken: TestJWT.expired())
         await store.save(session)
         let unavailable = WishieError.server(statusCode: 503, message: "Auth service temporarily unavailable", code: "AUTH_REFRESH_UNAVAILABLE")
@@ -325,7 +325,7 @@ struct SessionStoreTests {
     }
 
     @Test func rejectedRefreshTokenClearsTheSessionAndThrowsSessionExpired() async {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         await store.save(sampleSession(accessToken: TestJWT.expired()))
 
         await #expect(throws: WishieError.sessionExpired) {
@@ -336,7 +336,7 @@ struct SessionStoreTests {
     }
 
     @Test func aFailedRefreshDoesNotBlockTheNextAttempt() async throws {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         await store.save(sampleSession(accessToken: TestJWT.expired()))
         let fresh = sampleSession(accessToken: TestJWT.valid(), refreshToken: "new-refresh")
 
@@ -358,7 +358,7 @@ struct SessionStoreTests {
         WishieError.unauthorized(nil)
     ])
     func refreshFailureWithoutTheRejectionCodeKeepsTheSession(_ failure: WishieError) async {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         let session = sampleSession(accessToken: TestJWT.expired())
         await store.save(session)
 
@@ -370,7 +370,7 @@ struct SessionStoreTests {
     }
 
     @Test func rejectionCodeClearsTheSessionEvenWithoutTheUnauthorizedWrapper() async {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         await store.save(sampleSession(accessToken: TestJWT.expired()))
         let rejection = WishieError.server(statusCode: 401, message: "Invalid Refresh Token", code: "AUTH_REFRESH_TOKEN_INVALID")
 
@@ -387,7 +387,7 @@ struct SessionStoreTests {
     /// already look expired locally. Refreshing before every request would burn a refresh token
     /// per request, so the proactive check stands down for that token and the 401 path covers it.
     @Test func aFreshlyRefreshedTokenThatStillLooksExpiredIsNotRefreshedBeforeEveryRequest() async throws {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         await store.save(sampleSession(accessToken: TestJWT.expired(ago: 7200), refreshToken: "old-refresh"))
         let skewed = sampleSession(accessToken: TestJWT.expired(ago: 600), refreshToken: "new-refresh")
         let counter = RefreshCounter()
@@ -404,7 +404,7 @@ struct SessionStoreTests {
     }
 
     @Test func aSkewedTokenReceivedThroughThe401PathIsNotRefreshedProactively() async throws {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         await store.save(sampleSession(accessToken: "rejected"))
         let skewed = sampleSession(accessToken: TestJWT.expired(ago: 600), refreshToken: "new-refresh")
         _ = try await store.refreshedSession(rejectedAccessToken: "rejected") { _ in skewed }
@@ -418,7 +418,7 @@ struct SessionStoreTests {
     }
 
     @Test func proactiveRefreshResumesOnceARefreshReturnsATokenThatLooksValid() async throws {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         await store.save(sampleSession(accessToken: "rejected"))
         let skewed = sampleSession(accessToken: TestJWT.expired(ago: 600), refreshToken: "skewed-refresh")
         _ = try await store.refreshedSession(rejectedAccessToken: "rejected") { _ in skewed }
@@ -438,7 +438,7 @@ struct SessionStoreTests {
     }
 
     @Test func clearForgetsTheSkewedToken() async throws {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         await store.save(sampleSession(accessToken: "rejected"))
         let skewed = sampleSession(accessToken: TestJWT.expired(ago: 600), refreshToken: "skewed-refresh")
         _ = try await store.refreshedSession(rejectedAccessToken: "rejected") { _ in skewed }
@@ -457,7 +457,7 @@ struct SessionStoreTests {
     // MARK: - Logout and login again while an old refresh is in flight
 
     @Test func refreshFromBeforeALogoutDoesNotSignOutTheNewSession() async throws {
-        let store = SessionStore(keychain: InMemoryKeychain())
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
         await store.save(sampleSession(accessToken: TestJWT.expired(), refreshToken: "old-refresh"))
         let fromOldRefresh = sampleSession(accessToken: TestJWT.valid(), refreshToken: "old-user-new-refresh")
         let newLogin = sampleSession(accessToken: TestJWT.valid(), refreshToken: "new-login-refresh")
@@ -482,5 +482,37 @@ struct SessionStoreTests {
         // sessionExpired would make AuthViewModel/Home log out, wiping the session just saved.
         #expect(error is CancellationError)
         #expect(await store.current() == newLogin)
+    }
+
+    @Test func save_setsWidgetAccount() async {
+        let writer = MockWidgetSnapshotWriter()
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: writer)
+
+        await store.save(sampleSession())
+        await writer.waitUntil { !$0.accountUserIds.isEmpty }
+
+        #expect(await writer.accountUserIds == ["u1"])
+    }
+
+    @Test func clear_clearsWidget() async {
+        let writer = MockWidgetSnapshotWriter()
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: writer)
+        await store.save(sampleSession())
+
+        await store.clear()
+        await writer.waitUntil { $0.clearAllCount > 0 }
+
+        #expect(await writer.clearAllCount == 1)
+    }
+
+    @Test func rejectedRefresh_clearsWidget() async {
+        let writer = MockWidgetSnapshotWriter()
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: writer)
+        await store.save(sampleSession(accessToken: TestJWT.expired()))
+
+        _ = try? await store.validSession { _ in throw SessionStoreTests.refreshTokenInvalid }
+        await writer.waitUntil { $0.clearAllCount > 0 }
+
+        #expect(await writer.clearAllCount == 1)
     }
 }

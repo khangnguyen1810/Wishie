@@ -46,7 +46,7 @@ extension UserDefaultsSharingTests {
         @Test func transportErrorDuringCheckTokenLeavesStoredSessionIntact() async throws {
             let mockService = MockAuthenticateService()
             mockService.getUserInfoError = WishieError.transport("offline")
-            let sessionStore = SessionStore(keychain: InMemoryKeychain())
+            let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
             let session = sampleSession()
             await sessionStore.save(session)
 
@@ -62,7 +62,7 @@ extension UserDefaultsSharingTests {
         @Test func sessionExpiredErrorDuringCheckTokenClearsStoredSession() async throws {
             let mockService = MockAuthenticateService()
             mockService.getUserInfoError = WishieError.sessionExpired
-            let sessionStore = SessionStore(keychain: InMemoryKeychain())
+            let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
             await sessionStore.save(sampleSession())
 
             let viewModel = AuthViewModel(authService: mockService, sessionStore: sessionStore, profileCache: makeProfileCache())
@@ -78,7 +78,7 @@ extension UserDefaultsSharingTests {
         @Test func storedSessionAndCachedProfileLogsInImmediately() async throws {
             let mockService = MockAuthenticateService()
             mockService.getUserInfoError = WishieError.transport("offline")
-            let sessionStore = SessionStore(keychain: InMemoryKeychain())
+            let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
             await sessionStore.save(sampleSession())
             let cache = makeProfileCache()
             cache.save(sampleProfile())
@@ -93,7 +93,7 @@ extension UserDefaultsSharingTests {
         @Test func transportErrorWithCachedProfileStaysLoggedIn() async throws {
             let mockService = MockAuthenticateService()
             mockService.getUserInfoError = WishieError.transport("offline")
-            let sessionStore = SessionStore(keychain: InMemoryKeychain())
+            let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
             await sessionStore.save(sampleSession())
             let cache = makeProfileCache()
             cache.save(sampleProfile())
@@ -109,7 +109,7 @@ extension UserDefaultsSharingTests {
         @Test func successfulCheckTokenRefreshesCachedProfile() async throws {
             let mockService = MockAuthenticateService()
             mockService.userToReturn = sampleProfile(firstName: "Fresh")
-            let sessionStore = SessionStore(keychain: InMemoryKeychain())
+            let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
             await sessionStore.save(sampleSession())
             let cache = makeProfileCache()
             cache.save(sampleProfile())
@@ -126,7 +126,7 @@ extension UserDefaultsSharingTests {
         @Test func sessionExpiredWithCachedProfileLogsOutAndClearsCache() async throws {
             let mockService = MockAuthenticateService()
             mockService.getUserInfoError = WishieError.sessionExpired
-            let sessionStore = SessionStore(keychain: InMemoryKeychain())
+            let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
             await sessionStore.save(sampleSession())
             let cache = makeProfileCache()
             cache.save(sampleProfile())
@@ -143,7 +143,7 @@ extension UserDefaultsSharingTests {
         /// A cached profile without tokens is not a login — show the login/sign-up screen.
         @Test func cachedProfileWithoutSessionIsNotLoggedIn() async throws {
             let mockService = MockAuthenticateService()
-            let sessionStore = SessionStore(keychain: InMemoryKeychain())
+            let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
             let cache = makeProfileCache()
             cache.save(sampleProfile())
 
@@ -158,7 +158,7 @@ extension UserDefaultsSharingTests {
         @Test func storedSessionWithoutCachedProfileLogsInAfterFetchAndCaches() async throws {
             let mockService = MockAuthenticateService()
             mockService.userToReturn = sampleProfile(firstName: "Fetched")
-            let sessionStore = SessionStore(keychain: InMemoryKeychain())
+            let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
             await sessionStore.save(sampleSession())
             let cache = makeProfileCache()
 
@@ -173,7 +173,7 @@ extension UserDefaultsSharingTests {
         @Test func logOutClearsCachedProfile() async throws {
             let mockService = MockAuthenticateService()
             mockService.userToReturn = sampleProfile(firstName: "Fresh")
-            let sessionStore = SessionStore(keychain: InMemoryKeychain())
+            let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
             await sessionStore.save(sampleSession())
             let cache = makeProfileCache()
             cache.save(sampleProfile())
@@ -194,7 +194,7 @@ extension UserDefaultsSharingTests {
             let mockService = MockAuthenticateService()
             mockService.userToReturn = sampleProfile(firstName: "Fresh")
             mockService.getUserInfoDelay = .milliseconds(300)
-            let sessionStore = SessionStore(keychain: InMemoryKeychain())
+            let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
             await sessionStore.save(sampleSession())
             let cache = makeProfileCache()
             cache.save(sampleProfile())

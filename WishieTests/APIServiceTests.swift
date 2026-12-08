@@ -26,7 +26,7 @@ extension MockURLProtocolSharingTests {
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
             return (response, Data(#"{"value":"ok"}"#.utf8))
         }
-        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: seededKeychain(accessToken: "valid-token")))
+        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: seededKeychain(accessToken: "valid-token"), widgetAccount: nil))
 
         let result: Sample = try await service.send(.getWishlists)
 
@@ -41,7 +41,7 @@ extension MockURLProtocolSharingTests {
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
             return (response, Data(#"{"value":"ok"}"#.utf8))
         }
-        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: seededKeychain(accessToken: "valid-token")))
+        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: seededKeychain(accessToken: "valid-token"), widgetAccount: nil))
 
         let _: Sample = try await service.send(.getProfile(id: "u1"))
 
@@ -56,7 +56,7 @@ extension MockURLProtocolSharingTests {
             let response = HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: nil, headerFields: nil)!
             return (response, Data(#"{"value":"ok"}"#.utf8))
         }
-        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: InMemoryKeychain()))
+        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil))
 
         let _: Sample = try await service.send(.login(email: "a@b.com", password: "pw"))
 
@@ -70,7 +70,7 @@ extension MockURLProtocolSharingTests {
             let body = Data(#"{"statusCode":400,"message":"Invalid id","error":"Bad Request"}"#.utf8)
             return (response, body)
         }
-        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: seededKeychain(accessToken: "valid-token")))
+        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: seededKeychain(accessToken: "valid-token"), widgetAccount: nil))
 
         do {
             let _: Sample = try await service.send(.getProfile(id: "u1"))
@@ -99,7 +99,7 @@ extension MockURLProtocolSharingTests {
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
             return (response, Data(#"{"value":"ok"}"#.utf8))
         }
-        let sessionStore = SessionStore(keychain: keychain)
+        let sessionStore = SessionStore(keychain: keychain, widgetAccount: nil)
         let service = APIService(configuration: makeConfiguration(), sessionStore: sessionStore)
 
         let result: Sample = try await service.send(.getWishlists)
@@ -122,7 +122,7 @@ extension MockURLProtocolSharingTests {
             let response = HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!
             return (response, Data())
         }
-        let sessionStore = SessionStore(keychain: keychain)
+        let sessionStore = SessionStore(keychain: keychain, widgetAccount: nil)
         let service = APIService(configuration: makeConfiguration(), sessionStore: sessionStore)
 
         do {
@@ -148,7 +148,7 @@ extension MockURLProtocolSharingTests {
             let body = Data(#"{"statusCode":401,"message":"Invalid email or password","error":"Unauthorized"}"#.utf8)
             return (response, body)
         }
-        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: keychain))
+        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: keychain, widgetAccount: nil))
 
         do {
             let _: Sample = try await service.send(.login(email: "a@b.com", password: "wrong"))
@@ -172,7 +172,7 @@ extension MockURLProtocolSharingTests {
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
             return (response, Data(#"{"id":"i1"}"#.utf8))
         }
-        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: seededKeychain(accessToken: "valid-token")))
+        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: seededKeychain(accessToken: "valid-token"), widgetAccount: nil))
 
         let result: Sample = try await service.send(.uploadItemImage(wishlistId: "w1", itemId: "i1", imageData: Data([0xFF, 0xD8, 0xFF])))
 
@@ -188,7 +188,7 @@ extension MockURLProtocolSharingTests {
             let response = HTTPURLResponse(url: URL(string: "http://localhost:3000")!, statusCode: 200, httpVersion: nil, headerFields: nil)!
             return (response, Data(#"{"value":"ok"}"#.utf8))
         }
-        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: InMemoryKeychain()))
+        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil))
 
         do {
             let _: Sample = try await service.send(.getWishlists)
@@ -207,7 +207,7 @@ extension MockURLProtocolSharingTests {
             log.record(request)
             return MockResponses.json(request, "[]")
         }
-        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: seededKeychain(accessToken: token)))
+        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: seededKeychain(accessToken: token), widgetAccount: nil))
 
         let result: [WishlistResponse] = try await service.send(.getWishlists)
 
@@ -225,7 +225,7 @@ extension MockURLProtocolSharingTests {
             }
             return MockResponses.json(request, "[]")
         }
-        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()))
+        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()), widgetAccount: nil)
         let service = APIService(configuration: makeConfiguration(), sessionStore: store)
 
         let _: [WishlistResponse] = try await service.send(.getWishlists)
@@ -243,7 +243,7 @@ extension MockURLProtocolSharingTests {
             log.record(request)
             return MockResponses.refreshRejected(request)
         }
-        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()))
+        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()), widgetAccount: nil)
         let service = APIService(configuration: makeConfiguration(), sessionStore: store)
 
         await #expect(throws: WishieError.sessionExpired) {
@@ -261,7 +261,7 @@ extension MockURLProtocolSharingTests {
         MockURLProtocol.requestHandler = { request in
             MockResponses.json(request, status: status, body)
         }
-        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()))
+        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()), widgetAccount: nil)
         let service = APIService(configuration: makeConfiguration(), sessionStore: store)
 
         do {
@@ -283,7 +283,7 @@ extension MockURLProtocolSharingTests {
             Thread.sleep(forTimeInterval: 0.2)
             return MockResponses.refreshed(request, accessToken: TestJWT.valid(), refreshToken: "old-user-refresh")
         }
-        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()))
+        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()), widgetAccount: nil)
         let service = APIService(configuration: makeConfiguration(), sessionStore: store)
         let newLogin = AuthSession(accessToken: TestJWT.valid(), refreshToken: "new-login-refresh", userId: "user-2", email: "other@example.com")
 
@@ -308,7 +308,7 @@ extension MockURLProtocolSharingTests {
 
     @Test func offlineRefreshKeepsTheSessionAndSurfacesATransportError() async throws {
         MockURLProtocol.requestHandler = { _ in throw URLError(.notConnectedToInternet) }
-        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()))
+        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()), widgetAccount: nil)
         let service = APIService(configuration: makeConfiguration(), sessionStore: store)
 
         do {
@@ -337,7 +337,7 @@ extension MockURLProtocolSharingTests {
             }
             return MockResponses.json(request, "[]")
         }
-        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired())))
+        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()), widgetAccount: nil))
 
         try await withThrowingTaskGroup(of: Void.self) { group in
             for _ in 0..<10 {
@@ -361,7 +361,7 @@ extension MockURLProtocolSharingTests {
             }
             return MockResponses.unauthorized(request)
         }
-        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: seededKeychain(accessToken: TestJWT.valid())))
+        let service = APIService(configuration: makeConfiguration(), sessionStore: SessionStore(keychain: seededKeychain(accessToken: TestJWT.valid()), widgetAccount: nil))
 
         do {
             let _: [WishlistResponse] = try await service.send(.getWishlists)

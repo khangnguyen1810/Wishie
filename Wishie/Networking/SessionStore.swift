@@ -30,8 +30,27 @@ actor SessionStore {
     /// fallback refreshes it once the server actually rejects it.
     private var skewedAccessToken: String?
 
-    init(keychain: KeychainStoring = KeychainManager.shared) {
+    /// Tells the widget which account is signed in and wipes its data on sign-out. Nil in tests.
+    private let widgetAccount: (any WidgetSnapshotWriting)?
+    /// Widget calls are chained so a `clearAll` fired by a logout can't overtake (or be overtaken by)
+    /// the `setAccount` of the next login. `save`/`clear` stay synchronous for their callers.
+    private var widgetTask: Task<Void, Never>?
+
+    init(
+        keychain: KeychainStoring = KeychainManager.shared,
+        widgetAccount: (any WidgetSnapshotWriting)? = WidgetSnapshotStore.shared
+    ) {
         self.keychain = keychain
+        self.widgetAccount = widgetAccount
+    }
+
+    private func enqueueWidgetUpdate(_ update: @escaping @Sendable (any WidgetSnapshotWriting) async -> Void) {
+        guard let writer = widgetAccount else { return }
+        let previous = widgetTask
+        widgetTask = Task {
+            await previous?.value
+            await update(writer)
+        }
     }
 
     func current() -> AuthSession? {
@@ -61,6 +80,8 @@ actor SessionStore {
         keychain.save(key: userIdKey, value: session.userId)
         keychain.save(key: emailKey, value: session.email)
         cachedSession = session
+        let userId = session.userId
+        enqueueWidgetUpdate { await $0.setAccount(userId: userId) }
     }
 
     func clear() {
@@ -72,6 +93,7 @@ actor SessionStore {
         refreshTask = nil
         skewedAccessToken = nil
         generation += 1
+        enqueueWidgetUpdate { await $0.clearAll() }
     }
 
     /// Exchanges a refresh token for a new session. When the server rejects the refresh token it

@@ -13,7 +13,7 @@ extension UserDefaultsSharingTests {
     @MainActor
     @Suite
     struct AuthViewModelProfileRecoveryTests {
-        private func makeViewModel(_ service: MockAuthenticateService, sessionStore: SessionStore = SessionStore(keychain: InMemoryKeychain())) throws -> AuthViewModel {
+        private func makeViewModel(_ service: MockAuthenticateService, sessionStore: SessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)) throws -> AuthViewModel {
             let defaults = try #require(UserDefaults(suiteName: "AuthViewModelProfileRecoveryTests.\(UUID().uuidString)"))
             return AuthViewModel(authService: service, sessionStore: sessionStore, profileCache: UserProfileCache(defaults: defaults))
         }
@@ -75,7 +75,7 @@ extension UserDefaultsSharingTests {
             defer { UserDefaults.standard.removeObject(forKey: WishieConstants.userIdKey) }
             let service = MockAuthenticateService()
             service.userToReturn = profile(firstName: "Me")
-            let sessionStore = SessionStore(keychain: InMemoryKeychain())
+            let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
             await sessionStore.save(AuthSession(accessToken: "a", refreshToken: "r", userId: "u1", email: "me@example.com"))
             let viewModel = try makeViewModel(service, sessionStore: sessionStore)
             // Let the launch checkToken() land first so it can't race the logout below.

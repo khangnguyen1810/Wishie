@@ -20,7 +20,7 @@ extension MockURLProtocolSharingTests {
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
             return (response, Data(#"{"value":"ok"}"#.utf8))
         }
-        let client = APIClient(session: MockURLProtocol.makeSession(), baseURL: URL(string: "http://localhost:3000")!, sessionStore: SessionStore(keychain: InMemoryKeychain()))
+        let client = APIClient(session: MockURLProtocol.makeSession(), baseURL: URL(string: "http://localhost:3000")!, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil))
 
         let result: Sample = try await client.send(.get("/sample", requiresAuth: false))
 
@@ -36,7 +36,7 @@ extension MockURLProtocolSharingTests {
             return (response, Data(#"{"value":"ok"}"#.utf8))
         }
         let keychain = seededKeychain(accessToken: "valid-token")
-        let client = APIClient(session: MockURLProtocol.makeSession(), baseURL: URL(string: "http://localhost:3000")!, sessionStore: SessionStore(keychain: keychain))
+        let client = APIClient(session: MockURLProtocol.makeSession(), baseURL: URL(string: "http://localhost:3000")!, sessionStore: SessionStore(keychain: keychain, widgetAccount: nil))
 
         let _: Sample = try await client.send(.get("/profiles/me"))
 
@@ -50,7 +50,7 @@ extension MockURLProtocolSharingTests {
             let body = Data(#"{"statusCode":400,"message":"Invalid email","error":"Bad Request"}"#.utf8)
             return (response, body)
         }
-        let client = APIClient(session: MockURLProtocol.makeSession(), baseURL: URL(string: "http://localhost:3000")!, sessionStore: SessionStore(keychain: InMemoryKeychain()))
+        let client = APIClient(session: MockURLProtocol.makeSession(), baseURL: URL(string: "http://localhost:3000")!, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil))
 
         do {
             let _: Sample = try await client.send(.post("/auth/signup", json: Data()))
@@ -79,7 +79,7 @@ extension MockURLProtocolSharingTests {
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
             return (response, Data(#"{"value":"ok"}"#.utf8))
         }
-        let sessionStore = SessionStore(keychain: keychain)
+        let sessionStore = SessionStore(keychain: keychain, widgetAccount: nil)
         let client = APIClient(session: MockURLProtocol.makeSession(), baseURL: URL(string: "http://localhost:3000")!, sessionStore: sessionStore)
 
         let result: Sample = try await client.send(.get("/profiles/me"))
@@ -102,7 +102,7 @@ extension MockURLProtocolSharingTests {
             let response = HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!
             return (response, Data())
         }
-        let sessionStore = SessionStore(keychain: keychain)
+        let sessionStore = SessionStore(keychain: keychain, widgetAccount: nil)
         let client = APIClient(session: MockURLProtocol.makeSession(), baseURL: URL(string: "http://localhost:3000")!, sessionStore: sessionStore)
 
         do {
@@ -149,7 +149,7 @@ extension MockURLProtocolSharingTests {
             return (response, Data(#"{"avatarUrl":"https://cdn.example.com/u1.jpg"}"#.utf8))
         }
         let keychain = seededKeychain(accessToken: "valid-token")
-        let client = APIClient(session: MockURLProtocol.makeSession(), baseURL: URL(string: "http://localhost:3000")!, sessionStore: SessionStore(keychain: keychain))
+        let client = APIClient(session: MockURLProtocol.makeSession(), baseURL: URL(string: "http://localhost:3000")!, sessionStore: SessionStore(keychain: keychain, widgetAccount: nil))
 
         let endpoint = Endpoint.postMultipart("/profiles/me/avatar", fieldName: "file", fileName: "u1.jpg", mimeType: "image/jpeg", fileData: fileData)
         let result: AvatarResponse = try await client.send(endpoint)
@@ -164,7 +164,7 @@ extension MockURLProtocolSharingTests {
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
             return (response, Data(#"{"success":true}"#.utf8))
         }
-        let client = APIClient(session: MockURLProtocol.makeSession(), baseURL: URL(string: "http://localhost:3000")!, sessionStore: SessionStore(keychain: InMemoryKeychain()))
+        let client = APIClient(session: MockURLProtocol.makeSession(), baseURL: URL(string: "http://localhost:3000")!, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil))
 
         try await client.sendNoContent(.post("/auth/logout", json: Data(), requiresAuth: false))
     }
@@ -183,7 +183,7 @@ extension MockURLProtocolSharingTests {
             let body = Data(#"{"statusCode":401,"message":"Invalid email or password","error":"Unauthorized"}"#.utf8)
             return (response, body)
         }
-        let sessionStore = SessionStore(keychain: keychain)
+        let sessionStore = SessionStore(keychain: keychain, widgetAccount: nil)
         let client = APIClient(session: MockURLProtocol.makeSession(), baseURL: URL(string: "http://localhost:3000")!, sessionStore: sessionStore)
 
         do {
@@ -215,7 +215,7 @@ extension MockURLProtocolSharingTests {
             log.record(request)
             return MockResponses.json(request, #"{"value":"ok"}"#)
         }
-        let client = makeClient(SessionStore(keychain: seededKeychain(accessToken: token)))
+        let client = makeClient(SessionStore(keychain: seededKeychain(accessToken: token), widgetAccount: nil))
 
         let result: Sample = try await client.send(.get("/profiles/me"))
 
@@ -236,7 +236,7 @@ extension MockURLProtocolSharingTests {
             }
             return MockResponses.json(request, #"{"value":"ok"}"#)
         }
-        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()))
+        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()), widgetAccount: nil)
         let client = makeClient(store)
 
         let result: Sample = try await client.send(.get("/profiles/me"))
@@ -256,7 +256,7 @@ extension MockURLProtocolSharingTests {
             log.record(request)
             return MockResponses.refreshRejected(request)
         }
-        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()))
+        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()), widgetAccount: nil)
         let client = makeClient(store)
 
         await #expect(throws: WishieError.sessionExpired) {
@@ -275,7 +275,7 @@ extension MockURLProtocolSharingTests {
         MockURLProtocol.requestHandler = { request in
             MockResponses.json(request, status: status, body)
         }
-        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()))
+        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()), widgetAccount: nil)
         let client = makeClient(store)
 
         do {
@@ -291,7 +291,7 @@ extension MockURLProtocolSharingTests {
     @Test func offlineRefreshKeepsTheSessionAndSurfacesATransportError() async throws {
         struct Sample: Decodable { let value: String }
         MockURLProtocol.requestHandler = { _ in throw URLError(.notConnectedToInternet) }
-        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()))
+        let store = SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()), widgetAccount: nil)
         let client = makeClient(store)
 
         do {
@@ -321,7 +321,7 @@ extension MockURLProtocolSharingTests {
             }
             return MockResponses.json(request, #"{"value":"ok"}"#)
         }
-        let client = makeClient(SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired())))
+        let client = makeClient(SessionStore(keychain: seededKeychain(accessToken: TestJWT.expired()), widgetAccount: nil))
 
         try await withThrowingTaskGroup(of: Void.self) { group in
             for index in 0..<10 {
@@ -349,7 +349,7 @@ extension MockURLProtocolSharingTests {
             }
             return MockResponses.unauthorized(request)
         }
-        let client = makeClient(SessionStore(keychain: seededKeychain(accessToken: TestJWT.valid())))
+        let client = makeClient(SessionStore(keychain: seededKeychain(accessToken: TestJWT.valid()), widgetAccount: nil))
 
         do {
             let _: Sample = try await client.send(.get("/profiles/me"))

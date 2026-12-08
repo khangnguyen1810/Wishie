@@ -14,6 +14,7 @@ import GoogleSignIn
 struct WishieApp: App {
     @StateObject private var authViewModel: AuthViewModel
     @StateObject private var coordinator: RootNavigationCoordinator
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         if FirebaseApp.app() == nil {
@@ -43,6 +44,10 @@ struct WishieApp: App {
                 }
             .onOpenURL { url in
                 GIDSignIn.sharedInstance.handle(url)
+            }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .background else { return }
+                Task { await WidgetRefresher.shared.refresh() }
             }
         }
     }

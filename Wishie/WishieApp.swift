@@ -25,6 +25,9 @@ struct WishieApp: App {
         if let clientID = FirebaseApp.app()?.options.clientID {
             GIDSignIn.sharedInstance.configuration = GIDConfiguration(clientID: clientID, serverClientID: WishieConstants.googleWebClientID)
         }
+        WidgetBackgroundRefresh.register()
+        let storedSession = SessionStore.shared.storedSession()
+        Task { await WidgetBackgroundRefresh.syncAccountMarker(session: storedSession, writer: WidgetSnapshotStore.shared) }
         let auth = AuthViewModel()
         _authViewModel = StateObject(wrappedValue: auth)
         _coordinator = StateObject(wrappedValue: RootNavigationCoordinator(authViewModel: auth))
@@ -47,6 +50,7 @@ struct WishieApp: App {
             }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .background else { return }
+                WidgetBackgroundRefresh.schedule()
                 Task { await WidgetRefresher.shared.refresh() }
             }
         }

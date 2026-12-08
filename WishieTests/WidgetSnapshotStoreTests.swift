@@ -69,6 +69,7 @@ import UIKit
 
     @Test func write_thenRead_roundTrips() async throws {
         let fx = Fixture(); defer { fx.cleanUp() }
+        await fx.store.setAccount(userId: "u1")
         await fx.store.write(Self.snapshot(imageURLs: [nil]))
         let read = try #require(fx.reader.snapshot())
         #expect(read == Self.snapshot(imageURLs: [nil]))
@@ -76,6 +77,7 @@ import UIKit
 
     @Test func write_downsamplesImagesAndFillsImageFile() async throws {
         let fx = Fixture(); defer { fx.cleanUp() }
+        await fx.store.setAccount(userId: "u1")
         await fx.store.write(Self.snapshot())
         let read = try #require(fx.reader.snapshot())
         let file = try #require(read.wishlists[0].items[0].imageFile)
@@ -89,6 +91,7 @@ import UIKit
 
     @Test func write_failedImage_leavesImageFileNil() async throws {
         let fx = Fixture(imageData: nil); defer { fx.cleanUp() }
+        await fx.store.setAccount(userId: "u1")
         await fx.store.write(Self.snapshot())
         let read = try #require(fx.reader.snapshot())
         #expect(read.wishlists[0].items[0].imageFile == nil)
@@ -96,6 +99,7 @@ import UIKit
 
     @Test func write_reusesExistingImageWithoutFetching() async {
         let fx = Fixture(); defer { fx.cleanUp() }
+        await fx.store.setAccount(userId: "u1")
         await fx.store.write(Self.snapshot())
         await fx.store.write(Self.snapshot())
         #expect(fx.fetches.count == 1)
@@ -103,6 +107,7 @@ import UIKit
 
     @Test func write_removesOrphanImages() async throws {
         let fx = Fixture(); defer { fx.cleanUp() }
+        await fx.store.setAccount(userId: "u1")
         await fx.store.write(Self.snapshot())
         let first = try #require(fx.reader.snapshot()?.wishlists[0].items[0].imageFile)
         await fx.store.write(Self.snapshot(imageURLs: ["https://example.com/b.png"]))
@@ -114,8 +119,27 @@ import UIKit
 
     @Test func write_reloadsTimelinesOnce() async {
         let fx = Fixture(); defer { fx.cleanUp() }
+        await fx.store.setAccount(userId: "u1")
         await fx.store.write(Self.snapshot())
         #expect(fx.reloads.count == 1)
+    }
+
+    @Test func write_withoutAccountMarker_writesNothing() async {
+        let fx = Fixture(); defer { fx.cleanUp() }
+        await fx.store.write(Self.snapshot())
+        #expect(!FileManager.default.fileExists(atPath: fx.root.path))
+        #expect(fx.fetches.count == 0)
+        #expect(fx.reloads.count == 0)
+    }
+
+    @Test func write_forOtherAccount_writesNothing() async {
+        let fx = Fixture(); defer { fx.cleanUp() }
+        await fx.store.setAccount(userId: "someone-else")
+        await fx.store.write(Self.snapshot(userId: "u1"))
+        #expect(fx.reader.snapshot() == nil)
+        #expect(!FileManager.default.fileExists(atPath: fx.root.appendingPathComponent("images").path))
+        #expect(fx.fetches.count == 0)
+        #expect(fx.reloads.count == 0)
     }
 
     @Test func read_corruptJSON_isNil() throws {
@@ -128,6 +152,7 @@ import UIKit
     @Test func read_otherVersion_isNil() async throws {
         let fx = Fixture(); defer { fx.cleanUp() }
         let old = Self.snapshot(imageURLs: [nil])
+        await fx.store.setAccount(userId: old.userId)
         let other = WidgetSnapshot(version: WidgetSnapshot.currentVersion + 1, userId: old.userId,
                                    generatedAt: old.generatedAt, wishlists: old.wishlists)
         await fx.store.write(other)
@@ -178,9 +203,11 @@ import UIKit
         let gate = AsyncGate()
         let store = makeGatedStore(root: root, gate: gate)
         let reader = WidgetSnapshotReader(root: root)
+        await store.setAccount(userId: "old")
 
         let older = Task { await store.write(Self.snapshot(imageURLs: ["https://example.com/slow.png"], userId: "old")) }
         await gate.waitUntilEntered()
+        await store.setAccount(userId: "new")
         await store.write(Self.snapshot(imageURLs: ["https://example.com/fast.png"], userId: "new"))
         gate.open()
         await older.value
@@ -196,6 +223,7 @@ import UIKit
         defer { try? FileManager.default.removeItem(at: root) }
         let gate = AsyncGate()
         let store = makeGatedStore(root: root, gate: gate)
+        await store.setAccount(userId: "u1")
 
         let inFlight = Task { await store.write(Self.snapshot(imageURLs: ["https://example.com/slow.png"])) }
         await gate.waitUntilEntered()

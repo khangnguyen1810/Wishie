@@ -74,6 +74,8 @@ actor WidgetSnapshotStore: WidgetSnapshotWriting {
     func write(_ snapshot: WidgetSnapshot) async {
         generation += 1
         let myGeneration = generation
+        // A write racing a logout's `clearAll` must not re-create the signed-out user's files.
+        guard WidgetSnapshotReader(root: root).accountUserId() == snapshot.userId else { return }
         do {
             try FileManager.default.createDirectory(at: imagesDirectory, withIntermediateDirectories: true)
         } catch {
@@ -95,6 +97,7 @@ actor WidgetSnapshotStore: WidgetSnapshotWriting {
         }
         // A newer write or a clearAll started while we were fetching: drop this one.
         guard myGeneration == generation else { return }
+        guard WidgetSnapshotReader(root: root).accountUserId() == snapshot.userId else { return }
         let final = WidgetSnapshot(
             version: snapshot.version, userId: snapshot.userId,
             generatedAt: snapshot.generatedAt, wishlists: resolved

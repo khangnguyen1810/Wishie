@@ -5,6 +5,7 @@ import UIKit
 @testable import Wishie
 
 @Suite struct WidgetSnapshotStoreTests {
+    // Safe: the NSLock guards all mutable state.
     private final class Counter: @unchecked Sendable {
         private let lock = NSLock()
         private var value = 0
@@ -153,5 +154,55 @@ import UIKit
         let fx = Fixture(); defer { fx.cleanUp() }
         await fx.store.setAccount(userId: "user-42")
         #expect(fx.reader.accountUserId() == "user-42")
+    }
+
+    // MARK: - Overlapping writes
+
+    /// Blocks fetches of URLs containing "slow" until the gate opens; everything else returns at once.
+    private struct GatedImages: ImageFetching {
+        let gate: AsyncGate
+        let data: Data
+        func data(for url: URL) async throws -> Data {
+            if url.absoluteString.contains("slow") { try await gate.wait() }
+            return data
+        }
+    }
+
+    private func makeGatedStore(root: URL, gate: AsyncGate) -> WidgetSnapshotStore {
+        WidgetSnapshotStore(root: root, images: GatedImages(gate: gate, data: Fixture.largePNG()), reloadTimelines: {})
+    }
+
+    @Test func overlappingWrites_laterCallWins_andItsImagesExist() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("WidgetStoreTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let gate = AsyncGate()
+        let store = makeGatedStore(root: root, gate: gate)
+        let reader = WidgetSnapshotReader(root: root)
+
+        let older = Task { await store.write(Self.snapshot(imageURLs: ["https://example.com/slow.png"], userId: "old")) }
+        await gate.waitUntilEntered()
+        await store.write(Self.snapshot(imageURLs: ["https://example.com/fast.png"], userId: "new"))
+        gate.open()
+        await older.value
+
+        let read = try #require(reader.snapshot())
+        #expect(read.userId == "new")
+        let file = try #require(read.wishlists[0].items[0].imageFile)
+        #expect(reader.imageURL(for: file) != nil)
+    }
+
+    @Test func clearAll_duringInFlightWrite_leavesNothingOnDisk() async {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("WidgetStoreTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let gate = AsyncGate()
+        let store = makeGatedStore(root: root, gate: gate)
+
+        let inFlight = Task { await store.write(Self.snapshot(imageURLs: ["https://example.com/slow.png"])) }
+        await gate.waitUntilEntered()
+        await store.clearAll()
+        gate.open()
+        await inFlight.value
+
+        #expect(!FileManager.default.fileExists(atPath: root.path))
     }
 }

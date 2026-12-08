@@ -53,6 +53,9 @@ actor WidgetSnapshotStore: WidgetSnapshotWriting {
     private let root: URL
     private let images: any ImageFetching
     private let reloadTimelines: @Sendable () -> Void
+    /// Bumped by every `write` and `clearAll`. `write` suspends on image fetches (actor reentrancy), so a
+    /// write whose generation is no longer current is stale and must not touch the disk.
+    private var generation = 0
 
     init(
         root: URL,
@@ -69,6 +72,8 @@ actor WidgetSnapshotStore: WidgetSnapshotWriting {
     }
 
     func write(_ snapshot: WidgetSnapshot) async {
+        generation += 1
+        let myGeneration = generation
         do {
             try FileManager.default.createDirectory(at: imagesDirectory, withIntermediateDirectories: true)
         } catch {
@@ -80,7 +85,7 @@ actor WidgetSnapshotStore: WidgetSnapshotWriting {
         for wishlist in snapshot.wishlists {
             var items: [WidgetItem] = []
             for item in wishlist.items {
-                items.append(await resolvingImage(of: item))
+                items.append(await resolvingImage(of: item, generation: myGeneration))
             }
             resolved.append(WidgetWishlist(
                 id: wishlist.id, name: wishlist.name, dueDate: wishlist.dueDate, theme: wishlist.theme,
@@ -88,6 +93,8 @@ actor WidgetSnapshotStore: WidgetSnapshotWriting {
                 itemCount: wishlist.itemCount, pickedCount: wishlist.pickedCount, items: items
             ))
         }
+        // A newer write or a clearAll started while we were fetching: drop this one.
+        guard myGeneration == generation else { return }
         let final = WidgetSnapshot(
             version: snapshot.version, userId: snapshot.userId,
             generatedAt: snapshot.generatedAt, wishlists: resolved
@@ -116,6 +123,7 @@ actor WidgetSnapshotStore: WidgetSnapshotWriting {
     }
 
     func clearAll() async {
+        generation += 1
         do {
             if FileManager.default.fileExists(atPath: root.path) {
                 try FileManager.default.removeItem(at: root)
@@ -128,7 +136,7 @@ actor WidgetSnapshotStore: WidgetSnapshotWriting {
 
     // MARK: - Images
 
-    private func resolvingImage(of item: WidgetItem) async -> WidgetItem {
+    private func resolvingImage(of item: WidgetItem, generation myGeneration: Int) async -> WidgetItem {
         guard let source = item.imageURL, let url = URL(string: source) else { return withImageFile(nil, of: item) }
         let fileName = "\(item.id)-\(Self.stableHash(source)).jpg"
         let fileURL = imagesDirectory.appendingPathComponent(fileName)
@@ -138,6 +146,8 @@ actor WidgetSnapshotStore: WidgetSnapshotWriting {
         }
         do {
             let raw = try await images.data(for: url)
+            // No suspension between this check and the file write below.
+            guard myGeneration == generation else { return withImageFile(nil, of: item) }
             guard let jpeg = ImageDownsampler.jpeg(from: raw) else {
                 Self.logger.error("Undecodable widget image for item \(item.id, privacy: .private)")
                 return withImageFile(nil, of: item)

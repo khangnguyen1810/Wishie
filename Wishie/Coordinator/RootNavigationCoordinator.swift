@@ -3,7 +3,7 @@ import Combine
 
 class RootNavigationCoordinator: ObservableObject {
     @Published var appState: AppState = .welcome {
-        didSet { applyHeldLinkIfNeeded() }
+        didSet { handleStateChange(from: oldValue) }
     }
     /// A deep link waiting for Home to consume it.
     @Published private(set) var pendingLink: WidgetLink?
@@ -11,11 +11,25 @@ class RootNavigationCoordinator: ObservableObject {
     private var heldLink: WidgetLink?
     private let authViewModel: AuthViewModel
     private var cancellables = Set<AnyCancellable>()
-    @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding: Bool = false
-    @AppStorage("hasCompletedInterestsSetup") private var hasCompletedInterestsSetup: Bool = false
+    private let defaults: UserDefaults
 
-    init(authViewModel: AuthViewModel) {
+    // Read through the injected defaults (the same keys the views bind with @AppStorage).
+    private var hasCompletedOnboarding: Bool {
+        get { defaults.bool(forKey: "hasCompletedOnboarding") }
+        set { defaults.set(newValue, forKey: "hasCompletedOnboarding") }
+    }
+    private var hasCompletedInterestsSetup: Bool {
+        get { defaults.bool(forKey: "hasCompletedInterestsSetup") }
+        set { defaults.set(newValue, forKey: "hasCompletedInterestsSetup") }
+    }
+
+    init(
+        authViewModel: AuthViewModel,
+        defaults: UserDefaults = .standard,
+        notificationCenter: NotificationCenter = .default
+    ) {
         self.authViewModel = authViewModel
+        self.defaults = defaults
         self.appState = deriveAppState(isLoggedIn: authViewModel.isLoggedIn)
 
         authViewModel.$isLoggedIn
@@ -28,8 +42,8 @@ class RootNavigationCoordinator: ObservableObject {
             }
             .store(in: &cancellables)
 
-        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
-            .map { _ in UserDefaults.standard.bool(forKey: "hasCompletedOnboarding") }
+        notificationCenter.publisher(for: UserDefaults.didChangeNotification)
+            .map { [defaults] _ in defaults.bool(forKey: "hasCompletedOnboarding") }
             .removeDuplicates()
             .sink { [weak self] _ in
                 self?.updateAppState()
@@ -37,14 +51,13 @@ class RootNavigationCoordinator: ObservableObject {
             .store(in: &cancellables)
     }
 
+    /// Holds the link until the app is authenticated: on a cold launch from a widget the state can
+    /// still be `.unauthenticated` while the stored session is being validated.
     func open(_ link: WidgetLink) {
-        switch appState {
-        case .welcome, .unauthenticated:
-            return
-        case .interestsSetup:
-            heldLink = link
-        case .authenticated:
+        if case .authenticated = appState {
             pendingLink = link
+        } else {
+            heldLink = link
         }
     }
 
@@ -53,17 +66,15 @@ class RootNavigationCoordinator: ObservableObject {
         return pendingLink
     }
 
-    private func applyHeldLinkIfNeeded() {
-        switch appState {
-        case .authenticated:
+    private func handleStateChange(from oldState: AppState) {
+        if case .authenticated = appState {
             guard let heldLink else { return }
             pendingLink = heldLink
             self.heldLink = nil
-        case .welcome, .unauthenticated:
+        } else if case .authenticated = oldState {
+            // Logged out: a link from the previous account must not open for the next one.
             heldLink = nil
             pendingLink = nil
-        case .interestsSetup:
-            break
         }
     }
 
@@ -95,7 +106,7 @@ class RootNavigationCoordinator: ObservableObject {
         }
 
         if isLoggedIn,
-           let userId = UserDefaults.standard.string(forKey: "userid"),
+           let userId = defaults.string(forKey: "userid"),
            !userId.isEmpty {
             if !hasCompletedInterestsSetup {
                 return .interestsSetup

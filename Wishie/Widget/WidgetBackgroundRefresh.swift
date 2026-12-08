@@ -55,10 +55,17 @@ enum WidgetBackgroundRefresh {
 
     private static func handle(_ task: BGAppRefreshTask) {
         schedule()
+        let box = TaskBox(task)
         let work = Task {
             let success = await WidgetRefresher.shared.refresh()
-            task.setTaskCompleted(success: success)
+            box.task.setTaskCompleted(success: success)
         }
         task.expirationHandler = { work.cancel() }
+    }
+
+    /// Safe: BGTask is documented as callable from any thread, and it is only used to report completion.
+    private struct TaskBox: @unchecked Sendable {
+        let task: BGAppRefreshTask
+        init(_ task: BGAppRefreshTask) { self.task = task }
     }
 }

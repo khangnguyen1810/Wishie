@@ -253,19 +253,22 @@ struct HomeView: View {
         .showDialogIfNeeded($homeViewModel.isShowError, title: "Something went wrong", message: homeViewModel.errorMessage)
     }
 
-    /// Pull-to-refresh. Runs in an unstructured Task so SwiftUI cancelling the refreshable
-    /// action doesn't propagate into the network request.
     private func applyPendingLink() {
         guard let link = coordinator.consumePendingLink() else { return }
+        // Clear anything covering Home so the widget tap lands visibly and repeated links don't stack.
+        activeSheet = nil
+        isShowProfile = false
+        path = NavigationPath()
         switch link {
         case .wishlist(let id):
-            path = NavigationPath()
             path.append(Route.wishListDetailScreen(wishlistId: id, isFromInfo: false))
         case .create:
             path.append(Route.createNew)
         }
     }
 
+    /// Pull-to-refresh. Runs in an unstructured Task so SwiftUI cancelling the refreshable
+    /// action doesn't propagate into the network request.
     private func refreshList() async {
         // Not awaited: a profile retry must not hold up the list or the refresh indicator.
         Task { await authViewModel.reloadProfileIfLoadFailed() }

@@ -52,7 +52,27 @@ struct WishieApp: App {
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .background else { return }
                 WidgetBackgroundRefresh.schedule()
-                Task { await WidgetRefresher.shared.refresh() }
+                refreshWidgetInBackground()
+            }
+        }
+    }
+
+    /// Keeps the process alive long enough for the snapshot refresh to finish after the app is backgrounded.
+    @MainActor
+    private func refreshWidgetInBackground() {
+        var taskID = UIBackgroundTaskIdentifier.invalid
+        let refresh = Task { @MainActor in
+            await WidgetRefresher.shared.refresh()
+            if taskID != .invalid {
+                UIApplication.shared.endBackgroundTask(taskID)
+                taskID = .invalid
+            }
+        }
+        taskID = UIApplication.shared.beginBackgroundTask(withName: "WidgetSnapshotRefresh") {
+            refresh.cancel()
+            if taskID != .invalid {
+                UIApplication.shared.endBackgroundTask(taskID)
+                taskID = .invalid
             }
         }
     }

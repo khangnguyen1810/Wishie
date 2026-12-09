@@ -101,6 +101,7 @@
 				Resources/Fonts/Nunito-Medium.ttf,
 				Resources/Fonts/Nunito-Regular.ttf,
 				Resources/WishieCustomFont.swift,
+				Shared/MosaicSlots.swift,
 				Shared/WidgetEntryResolver.swift,
 				Shared/WidgetLink.swift,
 				Shared/WidgetSnapshot.swift,

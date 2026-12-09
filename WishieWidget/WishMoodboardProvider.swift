@@ -45,26 +45,3 @@ struct WishMoodboardProvider: AppIntentTimelineProvider {
         }
     }
 }
-
-extension WishMoodboardEntry {
-    /// Gallery and placeholder content: a built-in list, never the user's data.
-    static func sample(now: Date) -> WishMoodboardEntry {
-        let dueDate = Calendar.current.date(byAdding: .day, value: 12, to: now) ?? now
-        let itemNames = ["Film camera", "Silk scarf", "Vinyl record", "Plant pot", "Candle"]
-        let items = itemNames.enumerated().map { index, name in
-            WidgetItem(id: "sample-\(index)", name: name, isMostDesired: index == 0, imageURL: nil, imageFile: nil)
-        }
-        let list = WidgetWishlist(
-            id: "sample",
-            name: "Birthday Bash",
-            dueDate: dueDate,
-            theme: GradientTheme.coral.rawValue,
-            isOwn: true,
-            ownerFirstName: nil,
-            itemCount: 9,
-            pickedCount: 2,
-            items: items
-        )
-        return WishMoodboardEntry(date: now, content: .wishlist(list, upNext: []))
-    }
-}

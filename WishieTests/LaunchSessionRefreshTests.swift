@@ -14,7 +14,7 @@ extension MockURLProtocolSharingTests {
             keychain.save(key: "wishie.auth.refreshToken", value: "refresh-token")
             keychain.save(key: "wishie.auth.userId", value: "user-1")
             keychain.save(key: "wishie.auth.email", value: "user@example.com")
-            return SessionStore(keychain: keychain, widgetAccount: nil)
+            return SessionStore(keychain: keychain, widgetAccount: nil, shareInbox: nil)
         }
 
         private let profileBody = #"{"id":"user-1","firstName":"A","lastName":"B","email":"user@example.com","phone":"","dateOfBirth":null,"avatarUrl":null,"interests":[],"hasCompletedInterestsSetup":true,"createdAt":"2026-01-01T00:00:00.000Z"}"#

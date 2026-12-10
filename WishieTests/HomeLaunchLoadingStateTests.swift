@@ -69,7 +69,7 @@ extension UserDefaultsSharingTests {
             authService.getUserInfoGate = profileGate
             let authViewModel = AuthViewModel(
                 authService: authService,
-                sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil),
+                sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: nil),
                 profileCache: UserProfileCache(defaults: try #require(UserDefaults(suiteName: "HomeLaunchLoadingStateTests.\(UUID().uuidString)")))
             )
             let wishlistService = MockWishlistService()

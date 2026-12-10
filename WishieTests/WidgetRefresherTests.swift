@@ -4,7 +4,7 @@ import Foundation
 
 struct WidgetRefresherTests {
     private func makeSession(signedIn: Bool) async -> SessionStore {
-        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: nil)
         if signedIn {
             await store.save(AuthSession(accessToken: "a", refreshToken: "r", userId: "me", email: "me@example.com"))
         }

@@ -46,4 +46,12 @@ actor MockShareInboxStore: ShareInboxStoring {
         items.removeAll()
         images.removeAll()
     }
+
+    /// The store is cleared from a queued task; poll briefly instead of sleeping a fixed time.
+    func waitUntilEmpty(timeout: Duration = .seconds(2)) async {
+        let deadline = ContinuousClock.now + timeout
+        while !items.isEmpty && ContinuousClock.now < deadline {
+            await Task.yield()
+        }
+    }
 }

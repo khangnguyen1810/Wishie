@@ -6,6 +6,7 @@
 import Foundation
 import Testing
 import UIKit
+import os
 @testable import Wishie
 
 struct ShareInboxProcessorTests {
@@ -257,6 +258,43 @@ struct ShareInboxProcessorTests {
         #expect(await inbox.removedIds.isEmpty)
         #expect(await inbox.updated.isEmpty)
         #expect(report.isEmpty)
+    }
+
+    /// Calls to `currentUserId`: 1 at drain start, then per item 1 at the top of the loop and 1 after metadata.
+    @Test(arguments: [(1, 0), (2, 0), (3, 1)])
+    func accountSwitchMidDrainStopsBeforeTouchingOtherItems(callsAsFirstUser: Int, expectedAdded: Int) async throws {
+        let first = pending(url: Self.url, createdAt: Date(timeIntervalSince1970: 1))
+        let second = pending(url: Self.otherURL, createdAt: Date(timeIntervalSince1970: 2))
+        let inbox = MockShareInboxStore(items: [first, second])
+        let service = MockWishlistService()
+        let calls = OSAllocatedUnfairLock(initialState: 0)
+        let processor = ShareInboxProcessor(
+            inbox: inbox, service: service, metadata: MockProductMetadataService(),
+            currentUserId: {
+                calls.withLock { count in
+                    count += 1
+                    return count <= callsAsFirstUser ? "u1" : "u2"
+                }
+            }
+        )
+
+        let report = await processor.drain()
+
+        #expect(service.addedItems.map(\.id) == Array([first.id].prefix(expectedAdded)))
+        #expect(await inbox.removedIds == Array([first.id].prefix(expectedAdded)))
+        #expect(await inbox.updated.isEmpty)
+        #expect(report.added.count == expectedAdded)
+        #expect(report.failed.isEmpty)
+    }
+
+    @Test func whitespaceNameIsReportedAsHost() async throws {
+        let inbox = MockShareInboxStore(items: [pending(name: "  ")])
+        let service = MockWishlistService()
+        service.addWishlistItemResult = .failure(.server(statusCode: 404, message: "Not found"))
+
+        let report = await makeProcessor(inbox: inbox, service: service).drain()
+
+        #expect(report.failed.map(\.name) == ["shopee.vn"])
     }
 
     @Test func signedOutDoesNothing() async throws {

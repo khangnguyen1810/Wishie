@@ -87,7 +87,9 @@ actor ShareInboxProcessor {
 
         var report = ShareDrainReport()
         var linksByList: [String: Result<Set<String>, WishieError>] = [:]
-        for item in items {
+        drainLoop: for item in items {
+            // The drain outlives sign-out: never send account A's items with account B's token.
+            guard await currentUserId() == userId else { break }
             if linksByList[item.wishlistId] == nil {
                 linksByList[item.wishlistId] = await existingLinks(in: item.wishlistId)
             }
@@ -100,7 +102,8 @@ actor ShareInboxProcessor {
                 if let link, links.contains(link) {
                     disposition = .done(wasDuplicate: true)
                 } else {
-                    disposition = await add(item)
+                    guard let added = await add(item, as: userId) else { break drainLoop }
+                    disposition = added
                     if case .done = disposition, let link {
                         linksByList[item.wishlistId] = .success(links.union([link]))
                     }
@@ -122,9 +125,12 @@ actor ShareInboxProcessor {
         return result.map { Set($0.items.compactMap { Self.linkKey($0.itemLink) }) }
     }
 
-    private func add(_ item: PendingShareItem) async -> Disposition {
+    /// Returns `nil`, without uploading, when the signed-in account changed during the metadata fetch.
+    private func add(_ item: PendingShareItem, as userId: String) async -> Disposition? {
         // Metadata is best effort: the item still goes in with what the extension captured.
         let metadata = try? await metadataService.fetchMetadata(from: item.url)
+        // The WebView fallback can take seconds, long enough to sign out and in as someone else.
+        guard await currentUserId() == userId else { return nil }
         do {
             let imageURL = try await imageURL(for: item, metadata: metadata)
             // Reusing the pending id turns a retry after an unknown outcome into a 409, not a second item.
@@ -184,7 +190,8 @@ actor ShareInboxProcessor {
     }
 
     private func failedItem(_ item: PendingShareItem, reason: String) -> FailedItem {
-        let name = item.name.isEmpty ? (URL(string: item.url)?.host() ?? item.url) : item.name
+        let edited = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = edited.isEmpty ? (URL(string: item.url)?.host() ?? item.url) : edited
         return FailedItem(name: name, wishlistName: item.wishlistName, reason: reason)
     }
 

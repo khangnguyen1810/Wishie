@@ -44,7 +44,7 @@ final class LinkPresentationMetadataExtractor: MetadataExtracting {
         let hasResumed = OSAllocatedUnfairLock(initialState: false)
 
         return await withCheckedContinuation { continuation in
-            func resumeOnce(with image: UIImage?) {
+            @Sendable func resumeOnce(with image: UIImage?) {
                 let alreadyResumed = hasResumed.withLock { resumed -> Bool in
                     defer { resumed = true }
                     return resumed

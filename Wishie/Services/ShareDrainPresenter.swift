@@ -19,19 +19,33 @@ final class ShareDrainPresenter: ObservableObject {
     /// Bumped after a drain that added items, so screens showing wishlists can reload.
     @Published private(set) var itemsAddedCount = 0
 
+    private var isDraining = false
+    private let stash: any ShareReportStashing
+    private let currentUserId: @MainActor () async -> String?
     private let drain: @MainActor () async -> ShareDrainReport
     private let refreshWidget: @MainActor () async -> Void
 
     init(
         drain: @escaping @MainActor () async -> ShareDrainReport = { await ShareInboxProcessor.shared.drain() },
-        refreshWidget: @escaping @MainActor () async -> Void = { _ = await WidgetRefresher.shared.refresh() }
+        refreshWidget: @escaping @MainActor () async -> Void = { _ = await WidgetRefresher.shared.refresh() },
+        stash: any ShareReportStashing = FileShareReportStash.shared,
+        currentUserId: @escaping @MainActor () async -> String? = { await SessionStore.shared.current()?.userId }
     ) {
+        self.stash = stash
+        self.currentUserId = currentUserId
         self.drain = drain
         self.refreshWidget = refreshWidget
     }
 
     func drainAndPresent() async {
-        let report = await drain()
+        // Launch and sign-in triggers can overlap; they would share one drain and present it twice.
+        guard !isDraining else { return }
+        isDraining = true
+        defer { isDraining = false }
+        var report = await drain()
+        if let userId = await currentUserId(), let stashed = stash.take(userId: userId) {
+            report = stashed.merged(with: report)
+        }
         if !report.added.isEmpty {
             await refreshWidget()
             itemsAddedCount += 1

@@ -7,14 +7,14 @@ import Foundation
 import OSLog
 import UIKit
 
-struct AddedItem: Equatable, Sendable {
+struct AddedItem: Equatable, Sendable, Codable {
     let wishlistId: String
     let wishlistName: String
     /// The item was already in the list (same link, or the server already had this id).
     let wasDuplicate: Bool
 }
 
-struct FailedItem: Equatable, Sendable {
+struct FailedItem: Equatable, Sendable, Codable {
     let name: String
     let wishlistName: String
     /// Plain-language reason, ready to show in a dialog.
@@ -22,11 +22,15 @@ struct FailedItem: Equatable, Sendable {
 }
 
 /// What one drain did, for the toast / failure dialog. Items kept for a retry appear in neither list.
-struct ShareDrainReport: Equatable, Sendable {
+struct ShareDrainReport: Equatable, Sendable, Codable {
     var added: [AddedItem] = []
     var failed: [FailedItem] = []
 
     var isEmpty: Bool { added.isEmpty && failed.isEmpty }
+
+    func merged(with other: ShareDrainReport) -> ShareDrainReport {
+        ShareDrainReport(added: added + other.added, failed: failed + other.failed)
+    }
 }
 
 /// Uploads the items the share extension left in the App Group inbox to the user's wishlists.

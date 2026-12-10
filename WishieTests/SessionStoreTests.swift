@@ -486,7 +486,7 @@ struct SessionStoreTests {
 
     @Test func save_setsWidgetAccount() async {
         let writer = MockWidgetSnapshotWriter()
-        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: writer)
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: writer, shareInbox: nil)
 
         await store.save(sampleSession())
         await writer.waitUntil { !$0.accountUserIds.isEmpty }
@@ -496,7 +496,7 @@ struct SessionStoreTests {
 
     @Test func clear_clearsWidget() async {
         let writer = MockWidgetSnapshotWriter()
-        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: writer)
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: writer, shareInbox: nil)
         await store.save(sampleSession())
 
         await store.clear()
@@ -507,7 +507,7 @@ struct SessionStoreTests {
 
     @Test func rejectedRefresh_clearsWidget() async {
         let writer = MockWidgetSnapshotWriter()
-        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: writer)
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: writer, shareInbox: nil)
         await store.save(sampleSession(accessToken: TestJWT.expired()))
 
         _ = try? await store.validSession { _ in throw SessionStoreTests.refreshTokenInvalid }

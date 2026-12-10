@@ -58,6 +58,8 @@ enum WidgetBackgroundRefresh {
         let box = TaskBox(task)
         let work = Task {
             let success = await WidgetRefresher.shared.refresh()
+            // Silent: the toast and failure dialog belong to the foreground drain.
+            _ = await ShareInboxProcessor.shared.drain()
             box.task.setTaskCompleted(success: success)
         }
         task.expirationHandler = { work.cancel() }

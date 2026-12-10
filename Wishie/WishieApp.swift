@@ -14,6 +14,7 @@ import GoogleSignIn
 struct WishieApp: App {
     @StateObject private var authViewModel: AuthViewModel
     @StateObject private var coordinator: RootNavigationCoordinator
+    @StateObject private var shareDrainPresenter = ShareDrainPresenter()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -38,6 +39,7 @@ struct WishieApp: App {
             MainView()
                 .environmentObject(authViewModel)
                 .environmentObject(coordinator)
+                .environmentObject(shareDrainPresenter)
                 .preferredColorScheme(.light)
                 .animation(.easeInOut(duration: 0.4), value: authViewModel.isLoggedIn)
                 .animation(RootNavigationAnimations.welcomeToAuth, value: coordinator.appState)
@@ -50,11 +52,26 @@ struct WishieApp: App {
                 if let link = WidgetLink(url: url) { coordinator.open(link) }
             }
             .onChange(of: scenePhase) { _, phase in
-                guard phase == .background else { return }
-                WidgetBackgroundRefresh.schedule()
-                refreshWidgetInBackground()
+                switch phase {
+                case .active:
+                    drainShareInbox()
+                case .background:
+                    WidgetBackgroundRefresh.schedule()
+                    refreshWidgetInBackground()
+                default:
+                    break
+                }
+            }
+            .onChange(of: authViewModel.isLoggedIn) { _, isLoggedIn in
+                if isLoggedIn { drainShareInbox() }
             }
         }
+    }
+
+    /// Uploads items shared from other apps. Needs a signed-in user; sign-in itself triggers it again.
+    private func drainShareInbox() {
+        guard authViewModel.isLoggedIn else { return }
+        Task { await shareDrainPresenter.drainAndPresent() }
     }
 
     /// Keeps the process alive long enough for the snapshot refresh to finish after the app is backgrounded.

@@ -37,9 +37,12 @@ final class MockWishlistService: WishlistServiceProtocol, @unchecked Sendable {
     /// When set, returned instead of the default success echoing the item back.
     var addWishlistItemResult: Result<WishlistItemResponse, WishieError>?
     private(set) var addedItems: [WishlistItem] = []
+    /// Holds `addWishlistItem` in flight (after recording the item) until the test opens it.
+    var addWishlistItemGate: AsyncGate?
 
     func addWishlistItem(wishlistId: String, item: WishlistItem) async throws -> Result<WishlistItemResponse, WishieError> {
         addedItems.append(item)
+        if let addWishlistItemGate { try await addWishlistItemGate.wait() }
         if let addWishlistItemResult { return addWishlistItemResult }
         return .success(WishlistItemResponse(
             id: item.id, wishlistId: wishlistId, name: item.name, description: item.description,

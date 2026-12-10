@@ -1,0 +1,290 @@
+//
+//  ShareInboxProcessorTests.swift
+//  WishieTests
+//
+
+import Foundation
+import Testing
+import UIKit
+@testable import Wishie
+
+struct ShareInboxProcessorTests {
+    private static let url = "https://shopee.vn/p/1"
+    private static let otherURL = "https://shopee.vn/p/2"
+
+    private func pending(
+        id: String = UUID().uuidString,
+        url: String = Self.url,
+        name: String = "Lamp",
+        list: String = "w1",
+        user: String = "u1",
+        createdAt: Date = Date(timeIntervalSince1970: 1_000),
+        attemptCount: Int = 0
+    ) -> PendingShareItem {
+        PendingShareItem(
+            version: PendingShareItem.currentVersion,
+            id: id,
+            userId: user,
+            wishlistId: list,
+            wishlistName: "Birthday",
+            url: url,
+            name: name,
+            imageFile: nil,
+            createdAt: createdAt,
+            attemptCount: attemptCount
+        )
+    }
+
+    private func makeProcessor(
+        inbox: MockShareInboxStore,
+        service: MockWishlistService = MockWishlistService(),
+        metadata: MockProductMetadataService = MockProductMetadataService(),
+        userId: String? = "u1"
+    ) -> ShareInboxProcessor {
+        ShareInboxProcessor(inbox: inbox, service: service, metadata: metadata, currentUserId: { userId })
+    }
+
+    private func jpegData() throws -> Data {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { _ in }
+        return try #require(image.jpegData(compressionQuality: 0.8))
+    }
+
+    @Test func successUploadsAndRemoves() async throws {
+        let item = pending()
+        let inbox = MockShareInboxStore(items: [item])
+        let service = MockWishlistService()
+        let metadata = MockProductMetadataService()
+        metadata.results[Self.url] = .success(MockProductMetadataService.metadata(for: Self.url))
+
+        let report = await makeProcessor(inbox: inbox, service: service, metadata: metadata).drain()
+
+        #expect(service.addedItems.count == 1)
+        let added = try #require(service.addedItems.first)
+        #expect(added.id == item.id)
+        #expect(added.itemLink == Self.url)
+        #expect(added.price == "$10")
+        #expect(await inbox.removedIds == [item.id])
+        #expect(report.added == [AddedItem(wishlistId: "w1", wishlistName: "Birthday", wasDuplicate: false)])
+        #expect(report.failed.isEmpty)
+    }
+
+    @Test func editedNameWins() async throws {
+        let inbox = MockShareInboxStore(items: [pending(name: "Giày sinh nhật")])
+        let service = MockWishlistService()
+        let metadata = MockProductMetadataService()
+        metadata.results[Self.url] = .success(MockProductMetadataService.metadata(for: Self.url))
+
+        _ = await makeProcessor(inbox: inbox, service: service, metadata: metadata).drain()
+
+        #expect(service.addedItems.first?.name == "Giày sinh nhật")
+    }
+
+    @Test func emptyNameFallsBackToTitleThenHost() async throws {
+        let withMetadata = MockWishlistService()
+        let metadata = MockProductMetadataService()
+        metadata.results[Self.url] = .success(MockProductMetadataService.metadata(for: Self.url))
+        _ = await makeProcessor(
+            inbox: MockShareInboxStore(items: [pending(name: "")]), service: withMetadata, metadata: metadata
+        ).drain()
+        #expect(withMetadata.addedItems.first?.name == "Title \(Self.url)")
+
+        let withoutMetadata = MockWishlistService()
+        _ = await makeProcessor(
+            inbox: MockShareInboxStore(items: [pending(name: "")]), service: withoutMetadata
+        ).drain()
+        #expect(withoutMetadata.addedItems.first?.name == "shopee.vn")
+    }
+
+    @Test func metadataFailureStillAdds() async throws {
+        let inbox = MockShareInboxStore(items: [pending()])
+        let service = MockWishlistService()
+
+        let report = await makeProcessor(inbox: inbox, service: service).drain()
+
+        #expect(service.addedItems.count == 1)
+        #expect(service.addedItems.first?.image == nil)
+        #expect(report.added.count == 1)
+    }
+
+    @Test func inboxImageIsUploadedFirst() async throws {
+        let item = pending()
+        let inbox = MockShareInboxStore(items: [item], images: [item.id: try jpegData()])
+        let service = MockWishlistService()
+
+        _ = await makeProcessor(inbox: inbox, service: service).drain()
+
+        #expect(service.uploadCallCount == 1)
+        #expect(service.lastUploadWishlistId == "w1")
+        #expect(service.addedItems.first?.image == "https://uploaded.example.com/img.jpg")
+    }
+
+    @Test func remoteImageUsedWhenNoLocal() async throws {
+        let inbox = MockShareInboxStore(items: [pending()])
+        let service = MockWishlistService()
+        let metadata = MockProductMetadataService()
+        metadata.results[Self.url] = .success(MockProductMetadataService.metadata(for: Self.url, localImage: nil))
+
+        _ = await makeProcessor(inbox: inbox, service: service, metadata: metadata).drain()
+
+        #expect(service.uploadCallCount == 0)
+        #expect(service.addedItems.first?.image == "https://img/\(Self.url).jpg")
+    }
+
+    @Test func duplicateLinkIsSkipped() async throws {
+        let item = pending()
+        let inbox = MockShareInboxStore(items: [item])
+        let service = MockWishlistService()
+        service.getWishlistResult = .success(WishlistModel(
+            id: "w1", name: "Birthday",
+            items: [WishlistItem(name: "Lamp", itemLink: "\(Self.url)?utm_source=x")],
+            userCreateId: "u1"
+        ))
+
+        let report = await makeProcessor(inbox: inbox, service: service).drain()
+
+        #expect(service.addedItems.isEmpty)
+        #expect(await inbox.removedIds == [item.id])
+        #expect(report.added == [AddedItem(wishlistId: "w1", wishlistName: "Birthday", wasDuplicate: true)])
+    }
+
+    @Test func detailFetchedOncePerList() async throws {
+        let inbox = MockShareInboxStore(items: [
+            pending(url: Self.url, createdAt: Date(timeIntervalSince1970: 1)),
+            pending(url: Self.otherURL, createdAt: Date(timeIntervalSince1970: 2))
+        ])
+        let service = MockWishlistService()
+
+        let report = await makeProcessor(inbox: inbox, service: service).drain()
+
+        #expect(service.getWishlistCallCount == 1)
+        #expect(service.addedItems.map(\.itemLink) == [Self.url, Self.otherURL])
+        #expect(report.added.count == 2)
+    }
+
+    @Test(arguments: [
+        (404, "The list Birthday was deleted or archived."),
+        (403, "You can no longer add to Birthday."),
+        (400, "name must be shorter than or equal to 100 characters")
+    ])
+    func missingListIsPermanentAndReported(statusCode: Int, reason: String) async throws {
+        let item = pending()
+        let inbox = MockShareInboxStore(items: [item])
+        let service = MockWishlistService()
+        let message = statusCode == 400 ? reason : "Not found"
+        service.addWishlistItemResult = .failure(.server(statusCode: statusCode, message: message))
+
+        let report = await makeProcessor(inbox: inbox, service: service).drain()
+
+        #expect(await inbox.removedIds == [item.id])
+        #expect(report.added.isEmpty)
+        #expect(report.failed == [FailedItem(name: "Lamp", wishlistName: "Birthday", reason: reason)])
+    }
+
+    @Test func listFetchFailureAppliesToEveryItemOfThatList() async throws {
+        let first = pending(url: Self.url, createdAt: Date(timeIntervalSince1970: 1))
+        let second = pending(url: Self.otherURL, createdAt: Date(timeIntervalSince1970: 2))
+        let inbox = MockShareInboxStore(items: [first, second])
+        let service = MockWishlistService()
+        service.getWishlistResult = .failure(.server(statusCode: 404, message: "Not found"))
+
+        let report = await makeProcessor(inbox: inbox, service: service).drain()
+
+        let reason = "The list Birthday was deleted or archived."
+        #expect(service.getWishlistCallCount == 1)
+        #expect(service.addedItems.isEmpty)
+        #expect(await inbox.removedIds == [first.id, second.id])
+        #expect(report.failed == [
+            FailedItem(name: "Lamp", wishlistName: "Birthday", reason: reason),
+            FailedItem(name: "Lamp", wishlistName: "Birthday", reason: reason)
+        ])
+    }
+
+    @Test func offlineKeepsItemsAndStopsDrain() async throws {
+        let first = pending(url: Self.url, createdAt: Date(timeIntervalSince1970: 1))
+        let second = pending(url: Self.otherURL, createdAt: Date(timeIntervalSince1970: 2))
+        let inbox = MockShareInboxStore(items: [second, first])
+        let service = MockWishlistService()
+        service.addWishlistItemResult = .failure(.transport("offline"))
+
+        let report = await makeProcessor(inbox: inbox, service: service).drain()
+
+        #expect(service.addedItems.map(\.id) == [first.id])
+        let updated = await inbox.updated
+        #expect(updated.map(\.id) == [first.id])
+        #expect(updated.first?.attemptCount == 1)
+        #expect(await inbox.removedIds.isEmpty)
+        #expect(report.failed.isEmpty)
+        #expect(report.isEmpty)
+    }
+
+    @Test func fifthTransientFailureIsPermanent() async throws {
+        let item = pending(attemptCount: 4)
+        let inbox = MockShareInboxStore(items: [item])
+        let service = MockWishlistService()
+        service.addWishlistItemResult = .failure(.server(statusCode: 503, message: "Service Unavailable"))
+
+        let report = await makeProcessor(inbox: inbox, service: service).drain()
+
+        #expect(await inbox.removedIds == [item.id])
+        #expect(await inbox.updated.isEmpty)
+        #expect(report.failed == [
+            FailedItem(name: "Lamp", wishlistName: "Birthday", reason: "Couldn't reach Wishie. Try adding it again.")
+        ])
+    }
+
+    @Test func duplicateIdConflictCountsAsAdded() async throws {
+        let item = pending()
+        let inbox = MockShareInboxStore(items: [item])
+        let service = MockWishlistService()
+        service.addWishlistItemResult = .failure(.server(statusCode: 409, message: "An item with this id already exists"))
+
+        let report = await makeProcessor(inbox: inbox, service: service).drain()
+
+        #expect(await inbox.removedIds == [item.id])
+        #expect(report.added == [AddedItem(wishlistId: "w1", wishlistName: "Birthday", wasDuplicate: true)])
+        #expect(report.failed.isEmpty)
+    }
+
+    @Test func otherAccountItemsAreLeftAlone() async throws {
+        let inbox = MockShareInboxStore(items: [pending(user: "u2")])
+        let service = MockWishlistService()
+
+        let report = await makeProcessor(inbox: inbox, service: service).drain()
+
+        #expect(service.getWishlistCallCount == 0)
+        #expect(service.uploadCallCount == 0)
+        #expect(service.addedItems.isEmpty)
+        #expect(await inbox.removedIds.isEmpty)
+        #expect(await inbox.updated.isEmpty)
+        #expect(report.isEmpty)
+    }
+
+    @Test func signedOutDoesNothing() async throws {
+        let inbox = MockShareInboxStore(items: [pending()])
+        let service = MockWishlistService()
+
+        let report = await makeProcessor(inbox: inbox, service: service, userId: nil).drain()
+
+        #expect(service.getWishlistCallCount == 0)
+        #expect(service.addedItems.isEmpty)
+        #expect(await inbox.removedIds.isEmpty)
+        #expect(report.isEmpty)
+    }
+
+    @Test func concurrentDrainsUploadOnce() async throws {
+        let inbox = MockShareInboxStore(items: [pending()])
+        let service = MockWishlistService()
+        let gate = AsyncGate()
+        service.addWishlistItemGate = gate
+        let processor = makeProcessor(inbox: inbox, service: service)
+
+        async let a = processor.drain()
+        async let b = processor.drain()
+        await gate.waitUntilEntered()
+        gate.open()
+        let reports = await (a, b)
+
+        #expect(service.addedItems.count == 1)
+        #expect(reports.0.added.count + reports.1.added.count >= 1)
+    }
+}

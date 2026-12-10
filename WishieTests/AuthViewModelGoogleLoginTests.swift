@@ -15,7 +15,7 @@ struct AuthViewModelGoogleLoginTests {
     @Test func failureShowsErrorDialogWithMessage() async throws {
         let mockService = MockAuthenticateService()
         mockService.loginWithGoogleResult = .failure(SampleError())
-        let viewModel = AuthViewModel(authService: mockService, sessionStore: SessionStore(keychain: InMemoryKeychain()))
+        let viewModel = AuthViewModel(authService: mockService, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil))
 
         viewModel.loginWithGoogle(presentingViewController: UIViewController())
         try await Task.sleep(for: .milliseconds(200))
@@ -29,7 +29,7 @@ struct AuthViewModelGoogleLoginTests {
     @Test func cancelDoesNotShowErrorDialog() async throws {
         let mockService = MockAuthenticateService()
         mockService.loginWithGoogleResult = .failure(NSError(domain: "com.google.GIDSignIn", code: -5))
-        let viewModel = AuthViewModel(authService: mockService, sessionStore: SessionStore(keychain: InMemoryKeychain()))
+        let viewModel = AuthViewModel(authService: mockService, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil))
 
         viewModel.loginWithGoogle(presentingViewController: UIViewController())
         try await Task.sleep(for: .milliseconds(200))
@@ -40,7 +40,7 @@ struct AuthViewModelGoogleLoginTests {
 
     @Test func settingLoginInProgressShowsProgressImmediately() {
         let mockService = MockAuthenticateService()
-        let viewModel = AuthViewModel(authService: mockService, sessionStore: SessionStore(keychain: InMemoryKeychain()))
+        let viewModel = AuthViewModel(authService: mockService, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil))
 
         viewModel.loginWithGoogle(presentingViewController: UIViewController())
 

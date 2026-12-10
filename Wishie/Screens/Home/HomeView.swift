@@ -15,6 +15,7 @@ enum SheetType: String, Identifiable {
 
 struct HomeView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
+    @EnvironmentObject private var coordinator: RootNavigationCoordinator
     @StateObject var homeViewModel: HomeViewModel = HomeViewModel()
     @State private var isShowError = false
     @State private var isShowLoading = false
@@ -164,7 +165,12 @@ struct HomeView: View {
                     EmptyView()
                 }
             }
+            .onChange(of: coordinator.pendingLink) { _, _ in
+                applyPendingLink()
+            }
             .task {
+                // Cold launch: the link may have been set before this view started observing.
+                applyPendingLink()
                 // Not awaited before the list: checkToken() (launch) and login/sign-up/Google
                 // Sign-In already load the profile, so waiting on it here only delayed the list.
                 await homeViewModel.getListWishlist()
@@ -245,6 +251,20 @@ struct HomeView: View {
         .showFullScreenDialog($homeViewModel.isGettingList)
         .showFullScreenDialog($authViewModel.isShowProgress)
         .showDialogIfNeeded($homeViewModel.isShowError, title: "Something went wrong", message: homeViewModel.errorMessage)
+    }
+
+    private func applyPendingLink() {
+        guard let link = coordinator.consumePendingLink() else { return }
+        // Clear anything covering Home so the widget tap lands visibly and repeated links don't stack.
+        activeSheet = nil
+        isShowProfile = false
+        path = NavigationPath()
+        switch link {
+        case .wishlist(let id):
+            path.append(Route.wishListDetailScreen(wishlistId: id, isFromInfo: false))
+        case .create:
+            path.append(Route.createNew)
+        }
     }
 
     /// Pull-to-refresh. Runs in an unstructured Task so SwiftUI cancelling the refreshable

@@ -28,7 +28,7 @@ extension UserDefaultsSharingTests {
 
         /// The first frame of Home must not look like "loaded, no wishlists".
         @Test func freshViewModelDoesNotPresentAsLoadedAndEmpty() {
-            let viewModel = HomeViewModel(service: MockWishlistService())
+            let viewModel = HomeViewModel(service: MockWishlistService(), snapshotWriter: MockWidgetSnapshotWriter())
 
             #expect(viewModel.loadState == .idle)
             #expect(viewModel.loadState.content(isListEmpty: true) == .loading)
@@ -41,7 +41,7 @@ extension UserDefaultsSharingTests {
             let service = MockWishlistService()
             let gate = AsyncGate()
             service.getUserWishlistsGate = gate
-            let viewModel = HomeViewModel(service: service)
+            let viewModel = HomeViewModel(service: service, snapshotWriter: MockWidgetSnapshotWriter())
 
             let load = Task { await viewModel.getListWishlist() }
             await gate.waitUntilEntered()
@@ -69,13 +69,13 @@ extension UserDefaultsSharingTests {
             authService.getUserInfoGate = profileGate
             let authViewModel = AuthViewModel(
                 authService: authService,
-                sessionStore: SessionStore(keychain: InMemoryKeychain()),
+                sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil),
                 profileCache: UserProfileCache(defaults: try #require(UserDefaults(suiteName: "HomeLaunchLoadingStateTests.\(UUID().uuidString)")))
             )
             let wishlistService = MockWishlistService()
             wishlistService.wishlistsResult = .success([ownedWishlist])
             wishlistService.profilesById = ["me": UserModel(dictionary: ["firstName": "Me"])]
-            let homeViewModel = HomeViewModel(service: wishlistService)
+            let homeViewModel = HomeViewModel(service: wishlistService, snapshotWriter: MockWidgetSnapshotWriter())
 
             let profileLoad = Task { @MainActor in await authViewModel.getUserInfo() }
             await profileGate.waitUntilEntered()
@@ -98,7 +98,7 @@ extension UserDefaultsSharingTests {
         @Test func loadedAndEmptyShowsEmptyState() async {
             signIn()
             defer { signOut() }
-            let viewModel = HomeViewModel(service: MockWishlistService())
+            let viewModel = HomeViewModel(service: MockWishlistService(), snapshotWriter: MockWidgetSnapshotWriter())
 
             await viewModel.getListWishlist()
 
@@ -111,7 +111,7 @@ extension UserDefaultsSharingTests {
             defer { signOut() }
             let service = MockWishlistService()
             service.wishlistsResult = .success([ownedWishlist])
-            let viewModel = HomeViewModel(service: service)
+            let viewModel = HomeViewModel(service: service, snapshotWriter: MockWidgetSnapshotWriter())
 
             await viewModel.getListWishlist()
 
@@ -125,7 +125,7 @@ extension UserDefaultsSharingTests {
             defer { signOut() }
             let service = MockWishlistService()
             service.wishlistsResult = .failure(WishieError.server(statusCode: 500, message: "Server exploded", code: nil))
-            let viewModel = HomeViewModel(service: service)
+            let viewModel = HomeViewModel(service: service, snapshotWriter: MockWidgetSnapshotWriter())
 
             await viewModel.getListWishlist()
 
@@ -140,7 +140,7 @@ extension UserDefaultsSharingTests {
             defer { signOut() }
             let service = MockWishlistService()
             service.wishlistsResult = .success([ownedWishlist])
-            let viewModel = HomeViewModel(service: service)
+            let viewModel = HomeViewModel(service: service, snapshotWriter: MockWidgetSnapshotWriter())
             await viewModel.getListWishlist()
 
             service.wishlistsResult = .failure(WishieError.server(statusCode: 500, message: "Server exploded", code: nil))
@@ -153,7 +153,7 @@ extension UserDefaultsSharingTests {
 
         @Test func missingUserIdDoesNotGetStuckLoading() async {
             signOut()
-            let viewModel = HomeViewModel(service: MockWishlistService())
+            let viewModel = HomeViewModel(service: MockWishlistService(), snapshotWriter: MockWidgetSnapshotWriter())
 
             await viewModel.getListWishlist()
 
@@ -168,7 +168,7 @@ extension UserDefaultsSharingTests {
             let service = MockWishlistService()
             let gate = AsyncGate()
             service.getUserWishlistsGate = gate
-            let viewModel = HomeViewModel(service: service)
+            let viewModel = HomeViewModel(service: service, snapshotWriter: MockWidgetSnapshotWriter())
 
             let load = Task { await viewModel.getListWishlist() }
             await gate.waitUntilEntered()
@@ -188,7 +188,7 @@ extension UserDefaultsSharingTests {
             defer { signOut() }
             let service = MockWishlistService()
             service.wishlistsResult = .success([ownedWishlist])
-            let viewModel = HomeViewModel(service: service)
+            let viewModel = HomeViewModel(service: service, snapshotWriter: MockWidgetSnapshotWriter())
             await viewModel.getListWishlist()
 
             let gate = AsyncGate()
@@ -212,7 +212,7 @@ extension UserDefaultsSharingTests {
             defer { signOut() }
             let service = MockWishlistService()
             service.wishlistsResult = .failure(WishieError.server(statusCode: 500, message: "Offline", code: nil))
-            let viewModel = HomeViewModel(service: service)
+            let viewModel = HomeViewModel(service: service, snapshotWriter: MockWidgetSnapshotWriter())
             await viewModel.getListWishlist()
 
             service.wishlistsResult = .success([])
@@ -228,7 +228,7 @@ extension UserDefaultsSharingTests {
             defer { signOut() }
             let service = MockWishlistService()
             service.wishlistsResult = .failure(WishieError.server(statusCode: 500, message: "Offline", code: nil))
-            let viewModel = HomeViewModel(service: service)
+            let viewModel = HomeViewModel(service: service, snapshotWriter: MockWidgetSnapshotWriter())
             await viewModel.getListWishlist()
             viewModel.isShowError = false // the user dismissed the first error dialog
 
@@ -245,7 +245,7 @@ extension UserDefaultsSharingTests {
 
         private func failedViewModel(_ service: MockWishlistService) async -> HomeViewModel {
             service.wishlistsResult = .failure(WishieError.server(statusCode: 500, message: "Offline", code: nil))
-            let viewModel = HomeViewModel(service: service)
+            let viewModel = HomeViewModel(service: service, snapshotWriter: MockWidgetSnapshotWriter())
             await viewModel.getListWishlist()
             return viewModel
         }
@@ -321,7 +321,7 @@ extension UserDefaultsSharingTests {
             defer { signOut() }
             let service = MockWishlistService()
             service.wishlistsResult = .success([ownedWishlist])
-            let viewModel = HomeViewModel(service: service)
+            let viewModel = HomeViewModel(service: service, snapshotWriter: MockWidgetSnapshotWriter())
             await viewModel.getListWishlist()
 
             let gate = AsyncGate()
@@ -347,7 +347,7 @@ extension UserDefaultsSharingTests {
             service.wishlistsResult = .success([ownedWishlist])
             let profileGate = AsyncGate()
             service.getProfileGate = profileGate
-            let viewModel = HomeViewModel(service: service)
+            let viewModel = HomeViewModel(service: service, snapshotWriter: MockWidgetSnapshotWriter())
 
             let load = Task { await viewModel.getListWishlist() }
             await profileGate.waitUntilEntered()
@@ -369,7 +369,7 @@ extension UserDefaultsSharingTests {
             defer { signOut() }
             let service = MockWishlistService()
             service.wishlistsResult = .failure(.sessionExpired)
-            let viewModel = HomeViewModel(service: service)
+            let viewModel = HomeViewModel(service: service, snapshotWriter: MockWidgetSnapshotWriter())
 
             await viewModel.getListWishlist()
 
@@ -385,7 +385,7 @@ extension UserDefaultsSharingTests {
             defer { signOut() }
             let service = MockWishlistService()
             service.wishlistsResult = .success([ownedWishlist])
-            let viewModel = HomeViewModel(service: service)
+            let viewModel = HomeViewModel(service: service, snapshotWriter: MockWidgetSnapshotWriter())
             await viewModel.getListWishlist()
 
             service.wishlistsResult = .failure(.sessionExpired)

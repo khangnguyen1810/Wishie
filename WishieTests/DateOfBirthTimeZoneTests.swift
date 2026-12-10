@@ -30,7 +30,7 @@ struct DateOfBirthTimeZoneTests {
         try await WishieDateFormatting.$calendar.withValue(calendar) {
             let stubClient = StubAPIClient()
             stubClient.sendResults = [AuthSession(accessToken: "a", refreshToken: "r", userId: "u1", email: "a@b.com")]
-            let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain()), userDocumentBridge: NoOpAuthUserDocumentBridge())
+            let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil), userDocumentBridge: NoOpAuthUserDocumentBridge())
             let request = SignUpRequest(firstName: "A", lastName: "B", email: "a@b.com", phone: "1", password: "password1", dateOfBirth: Self.birthday(in: calendar))
 
             _ = try await service.signUp(request)
@@ -44,7 +44,7 @@ struct DateOfBirthTimeZoneTests {
         try await WishieDateFormatting.$calendar.withValue(calendar) {
             let stubClient = StubAPIClient()
             stubClient.sendResults = [ProfileResponse(id: "u1", firstName: "A", lastName: "B", email: "a@b.com", phone: "1", dateOfBirth: "1995-03-15T00:00:00.000Z", avatarUrl: nil, interests: [], hasCompletedInterestsSetup: true, createdAt: "2026-01-01T00:00:00.000Z")]
-            let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain()))
+            let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil))
             // The picker can hand back any time on the day, not just midnight.
             let lateEvening = calendar.date(byAdding: .minute, value: 23 * 60 + 59, to: Self.birthday(in: calendar))!
 

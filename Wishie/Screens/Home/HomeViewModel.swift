@@ -55,9 +55,14 @@ final class HomeViewModel: ObservableObject {
     /// retrying can't fix it, so it is never shown as a load failure.
     @Published private(set) var isSessionExpired = false
     private var service: WishlistServiceProtocol
+    private let snapshotWriter: any WidgetSnapshotWriting
 
-    init(service: WishlistServiceProtocol = WishlistService()) {
+    init(
+        service: WishlistServiceProtocol = WishlistService(),
+        snapshotWriter: any WidgetSnapshotWriting = WidgetSnapshotStore.shared
+    ) {
         self.service = service
+        self.snapshotWriter = snapshotWriter
     }
 
     /// Pass `showLoading: false` from pull-to-refresh: Home shows its own inline refresh indicator,
@@ -89,6 +94,7 @@ final class HomeViewModel: ObservableObject {
             }
             (myWishlists, myFriendWishlists) = pairs
             loadState = .loaded
+            publishWidgetSnapshot(userId: userId, owned: pairs.0, joined: pairs.1)
         } catch {
             guard !Task.isCancelled else {
                 restoreStateAfterCancellation(stateBeforeLoad)
@@ -103,6 +109,13 @@ final class HomeViewModel: ObservableObject {
             // Lists that loaded before stay on screen; only a never-loaded Home switches to failed.
             if loadState != .loaded { loadState = .failed }
         }
+    }
+
+    /// Fire-and-forget: the store downloads images, which must not hold up Home's refresh indicator.
+    private func publishWidgetSnapshot(userId: String, owned: [(WishlistModel, UserModel)], joined: [(WishlistModel, UserModel)]) {
+        let snapshot = WidgetSnapshotBuilder.build(userId: userId, owned: owned, joined: joined, now: Date())
+        let writer = snapshotWriter
+        Task { await writer.write(snapshot) }
     }
 
     /// A cancelled (or session-expired) load says nothing about the lists, so undo our own

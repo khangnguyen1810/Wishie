@@ -10,6 +10,22 @@
 				<string>com.googleusercontent.apps.946256552157-jjh555burl121us1i4g08jrnbp5h9fbq</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.khangnguyen.Wishie.deeplink</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>wishie</string>
+			</array>
+		</dict>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.khangnguyen.Wishie.widget-refresh</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
 	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>

@@ -14,6 +14,7 @@ import GoogleSignIn
 struct WishieApp: App {
     @StateObject private var authViewModel: AuthViewModel
     @StateObject private var coordinator: RootNavigationCoordinator
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         if FirebaseApp.app() == nil {
@@ -24,6 +25,9 @@ struct WishieApp: App {
         if let clientID = FirebaseApp.app()?.options.clientID {
             GIDSignIn.sharedInstance.configuration = GIDConfiguration(clientID: clientID, serverClientID: WishieConstants.googleWebClientID)
         }
+        WidgetBackgroundRefresh.register()
+        let storedSession = SessionStore.shared.storedSession()
+        Task { await WidgetBackgroundRefresh.syncAccountMarker(session: storedSession, writer: WidgetSnapshotStore.shared) }
         let auth = AuthViewModel()
         _authViewModel = StateObject(wrappedValue: auth)
         _coordinator = StateObject(wrappedValue: RootNavigationCoordinator(authViewModel: auth))
@@ -42,7 +46,33 @@ struct WishieApp: App {
                     LocationManager.shared.requestPermission()
                 }
             .onOpenURL { url in
-                GIDSignIn.sharedInstance.handle(url)
+                if GIDSignIn.sharedInstance.handle(url) { return }
+                if let link = WidgetLink(url: url) { coordinator.open(link) }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .background else { return }
+                WidgetBackgroundRefresh.schedule()
+                refreshWidgetInBackground()
+            }
+        }
+    }
+
+    /// Keeps the process alive long enough for the snapshot refresh to finish after the app is backgrounded.
+    @MainActor
+    private func refreshWidgetInBackground() {
+        var taskID = UIBackgroundTaskIdentifier.invalid
+        let refresh = Task { @MainActor in
+            await WidgetRefresher.shared.refresh()
+            if taskID != .invalid {
+                UIApplication.shared.endBackgroundTask(taskID)
+                taskID = .invalid
+            }
+        }
+        taskID = UIApplication.shared.beginBackgroundTask(withName: "WidgetSnapshotRefresh") {
+            refresh.cancel()
+            if taskID != .invalid {
+                UIApplication.shared.endBackgroundTask(taskID)
+                taskID = .invalid
             }
         }
     }

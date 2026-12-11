@@ -35,6 +35,8 @@ protocol ShareInboxStoring: Sendable {
     func remove(id: String) async
     func imageData(for item: PendingShareItem) async -> Data?
     func removeAll() async
+    /// Deletes every item that belongs to another account, with its image.
+    func removeItems(notOwnedBy userId: String) async
 }
 
 /// Folder-backed inbox: one `<id>.json` per item plus an optional `<id>.jpg`.
@@ -61,9 +63,7 @@ actor ShareInboxStore: ShareInboxStoring {
     }
 
     func pendingItems() -> [PendingShareItem] {
-        let decoder = WidgetStorage.makeDecoder()
-        return jsonFiles()
-            .compactMap { try? decoder.decode(PendingShareItem.self, from: Data(contentsOf: $0)) }
+        storedItems()
             .filter { item in
                 // A newer extension wrote it; a later app update will read it.
                 guard item.version <= PendingShareItem.currentVersion else {
@@ -75,8 +75,11 @@ actor ShareInboxStore: ShareInboxStoring {
             .sorted { $0.createdAt < $1.createdAt }
     }
 
+    /// The cap is per account: items another account left behind (its session expired before they were
+    /// sent) must not use up the room of whoever is signed in now. Unreadable files don't count either:
+    /// they are never sent.
     func add(_ item: PendingShareItem, imageJPEG: Data?) throws(ShareInboxError) {
-        guard jsonFiles().count < Self.maxItems else { throw .full }
+        guard storedItems().count(where: { $0.userId == item.userId }) < Self.maxItems else { throw .full }
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         } catch {
@@ -135,6 +138,21 @@ actor ShareInboxStore: ShareInboxStoring {
     func removeAll() {
         let urls = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         urls.forEach { try? FileManager.default.removeItem(at: $0) }
+    }
+
+    /// Unreadable files are left alone, as everywhere else in the store. A newer-version item that still
+    /// decodes is removed too: whatever its version, it belongs to another account.
+    func removeItems(notOwnedBy userId: String) {
+        for item in storedItems() where item.userId != userId {
+            Self.logger.notice("Removing shared item \(item.id, privacy: .public) left by another account")
+            remove(id: item.id)
+        }
+    }
+
+    /// Every item that decodes, whatever its version.
+    private func storedItems() -> [PendingShareItem] {
+        let decoder = WidgetStorage.makeDecoder()
+        return jsonFiles().compactMap { try? decoder.decode(PendingShareItem.self, from: Data(contentsOf: $0)) }
     }
 
     private func jsonURL(for id: String) -> URL {

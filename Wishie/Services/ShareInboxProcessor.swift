@@ -366,3 +366,4 @@ private struct UnavailableShareInbox: ShareInboxStoring {
     func imageData(for item: PendingShareItem) async -> Data? { nil }
     func removeAll() async {}
 }
+    func removeItems(notOwnedBy userId: String) async {}

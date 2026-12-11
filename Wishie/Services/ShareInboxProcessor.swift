@@ -158,14 +158,23 @@ actor ShareInboxProcessor {
     }
 
     /// Inbox JPEG first, then the image LinkPresentation decoded, then the page's image URL.
+    /// A rejected image (see `isRejectedUpload`) is dropped, not the item; other upload errors are thrown so the item is retried.
     private func imageURL(for item: PendingShareItem, metadata: ProductMetadata?) async throws -> String? {
-        if let data = await inbox.imageData(for: item), let image = UIImage(data: data) {
+        let image: UIImage?
+        if let data = await inbox.imageData(for: item), let decoded = UIImage(data: data) {
+            image = decoded
+        } else {
+            image = metadata?.localImage
+        }
+        guard let image else { return metadata?.imageUrl }
+        do {
             return try await service.upload(wishlistId: item.wishlistId, image: image)
+        } catch {
+            let wishieError = WishieError(error)
+            guard Self.isRejectedUpload(wishieError) else { throw wishieError }
+            Self.logger.error("Image upload rejected for shared item \(item.id, privacy: .public): \(wishieError.localizedDescription, privacy: .private)")
+            return metadata?.imageUrl
         }
-        if let localImage = metadata?.localImage {
-            return try await service.upload(wishlistId: item.wishlistId, image: localImage)
-        }
-        return metadata?.imageUrl
     }
 
     /// Returns `false` when draining should stop (a transient failure: most likely offline).
@@ -213,6 +222,13 @@ actor ShareInboxProcessor {
         default:
             return .transient
         }
+    }
+
+    /// The server refused this image itself (bad format, 413 too large, ...): retrying sends the same bytes again.
+    /// Auth, timeout and rate-limit answers are about the moment, not the image, so they are retried.
+    private static func isRejectedUpload(_ error: WishieError) -> Bool {
+        guard case .server(let statusCode, _, _, _) = error else { return false }
+        return (400..<500).contains(statusCode) && ![401, 408, 429].contains(statusCode)
     }
 
     private static func itemName(for item: PendingShareItem, metadata: ProductMetadata?) -> String {

@@ -119,6 +119,63 @@ struct ShareInboxProcessorTests {
         #expect(service.addedItems.first?.image == "https://uploaded.example.com/img.jpg")
     }
 
+    /// A rejected image (bad format, too large) must not cost the user the item itself.
+    @Test(arguments: [400, 413, 422])
+    func rejectedImageUploadFallsBackToRemoteImage(statusCode: Int) async throws {
+        let item = pending()
+        let inbox = MockShareInboxStore(items: [item], images: [item.id: try jpegData()])
+        let service = MockWishlistService()
+        service.uploadResult = .failure(.server(statusCode: statusCode, message: "Rejected"))
+        let metadata = MockProductMetadataService()
+        metadata.results[Self.url] = .success(MockProductMetadataService.metadata(for: Self.url))
+
+        let report = await makeProcessor(inbox: inbox, service: service, metadata: metadata).drain()
+
+        #expect(service.uploadCallCount == 1)
+        #expect(service.addedItems.map(\.id) == [item.id])
+        #expect(service.addedItems.first?.image == "https://img/\(Self.url).jpg")
+        #expect(await inbox.removedIds == [item.id])
+        #expect(await inbox.updated.isEmpty)
+        #expect(report.added == [AddedItem(wishlistId: "w1", wishlistName: "Birthday", wasDuplicate: false)])
+        #expect(report.failed.isEmpty)
+    }
+
+    @Test func rejectedImageUploadWithoutMetadataAddsItemWithoutImage() async throws {
+        let item = pending()
+        let inbox = MockShareInboxStore(items: [item], images: [item.id: try jpegData()])
+        let service = MockWishlistService()
+        service.uploadResult = .failure(.server(statusCode: 413, message: "Payload Too Large"))
+
+        let report = await makeProcessor(inbox: inbox, service: service).drain()
+
+        #expect(service.addedItems.map(\.id) == [item.id])
+        #expect(service.addedItems.first?.image == nil)
+        #expect(await inbox.removedIds == [item.id])
+        #expect(report.added.count == 1)
+    }
+
+    @Test(arguments: [
+        WishieError.transport("offline"),
+        .server(statusCode: 503, message: "Service Unavailable"),
+        .server(statusCode: 429, message: "Too Many Requests"),
+        .server(statusCode: 408, message: "Request Timeout")
+    ])
+    func transientImageUploadFailureKeepsItemForRetry(error: WishieError) async throws {
+        let item = pending()
+        let inbox = MockShareInboxStore(items: [item], images: [item.id: try jpegData()])
+        let service = MockWishlistService()
+        service.uploadResult = .failure(error)
+        let metadata = MockProductMetadataService()
+        metadata.results[Self.url] = .success(MockProductMetadataService.metadata(for: Self.url))
+
+        let report = await makeProcessor(inbox: inbox, service: service, metadata: metadata).drain()
+
+        #expect(service.addedItems.isEmpty)
+        #expect(await inbox.removedIds.isEmpty)
+        #expect(await inbox.updated.map(\.attemptCount) == [1])
+        #expect(report.isEmpty)
+    }
+
     @Test func remoteImageUsedWhenNoLocal() async throws {
         let inbox = MockShareInboxStore(items: [pending()])
         let service = MockWishlistService()

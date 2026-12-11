@@ -201,15 +201,26 @@ New `ShareInboxProcessor` (actor, in `Wishie/Services/`, injected into the app l
    - Success / duplicate → delete JSON + image.
    - **Permanent** failure (404 list gone, 403 no longer owner, 400 validation) → delete, record for
      the result message.
-   - **No session** (401 after the interceptor's retry, session expired) → keep, stop draining, no
-     attempt counted: the item waits for the next sign-in.
-   - **Never reached the server** (offline, timeout, connection lost, a background run whose time ran
-     out, cancellation) → keep, stop draining, no attempt counted. These say nothing about the item,
-     and counting them would silently delete shares after a few offline launches.
-   - **Server answered with a retryable error** (5xx, 408, 429, unreadable response) → keep, increment
-     `attemptCount`, stop draining. After **5** such attempts treat as permanent. Counting only server
-     answers (rather than dropping items by age) keeps a queue head the server keeps rejecting from
-     blocking the inbox for days, and never deletes items just because the app wasn't opened online.
+   - **No session** (401 after the interceptor's retry, session expired, or a `CancellationError`
+     from a token refresh that a sign-out overtook) → keep, stop draining, no attempt counted, however
+     old the item is: it waits for its account's next sign-in.
+   - **Never reached the server** (offline, timeout, connection lost, a request cut off while the app
+     was suspended) → keep, stop draining, no attempt counted. These say nothing about the item, and
+     counting them would silently delete shares after a few offline launches. (A background run whose
+     time runs out isn't cancelled: the BG handler only stops waiting for it.)
+   - **Server answered with a retryable error** (5xx, 408, 429, unreadable response), or the request
+     couldn't be built on the device (`APIService` reports Alamofire encoding/adapter failures as
+     `.unknown`, not `.transport`) → keep, increment `attemptCount`, **move on to the next item**.
+     One such failure is probably that item; **two in a row** stop the drain, since that looks like the
+     server and further items would spend attempts too. After **5** attempts the item is permanent.
+   - **Too old**: an item that still didn't get in after a try (any of the transient cases above, not
+     "no session") and was shared more than **7 days** ago is removed and reported as failed ("Couldn't
+     reach Wishie for a week. Try adding it again."), and the drain moves on. Age alone never removes an
+     item: one that goes through on its first try after a long offline spell is added. This bounds how
+     long an item the network keeps failing (e.g. an upload that always times out) can block the queue.
+   - **Image upload keeps failing**: a rejected image (4xx other than 401/408/429) is dropped at once.
+     Any other failure is retried, except when it would end the item (its 5th attempt, or past 7 days):
+     then the image is given up (the page's image URL, if any, is used) and the item is still added.
 
 **Telling the user** (foreground drains only; background drains stay silent and report next time):
 - Success: a toast on the current screen, "Added 2 items to Birthday Bash" (or "…to 2 lists"), with a
@@ -220,10 +231,13 @@ New `ShareInboxProcessor` (actor, in `Wishie/Services/`, injected into the app l
 - After any success: refresh Home's data and the widget snapshot (the existing "mark dirty / refresh"
   path from the widget work).
 
-**Logout / account switch**: `SessionStore.clear()` already clears the widget files through
-`WidgetSnapshotWriting`; it additionally deletes the whole `share/inbox/` folder. Pending items are
-lost on logout, which is acceptable: they were never on the server, and keeping them risks the
-anti-goal of uploading into another account. *(Claude's call, see list below.)*
+**Logout / account switch**: an explicit logout (`AuthenticateService.logout()` →
+`SessionStore.signOut()`) clears the widget files and deletes the whole `share/inbox/` folder. Pending
+items are lost on logout, which is acceptable: they were never on the server, and the user chose to
+leave. *(Claude's call, see list below.)* A session that **expires** (refresh token rejected, or a
+`sessionExpired` profile load → `SessionStore.clear()`) keeps the inbox: the user didn't leave, every
+item carries its `userId`, and the processor only sends an item with that same account's token, so
+another account signing in can't pick it up.
 
 ### 6. Testing
 
@@ -234,8 +248,10 @@ Swift Testing, `WishieTests/`, no network:
   ordering, unknown version skipped, cap of 20.
 - `ShareInboxProcessorTests` with `MockWishlistService` + `MockProductMetadataService`: success deletes;
   user-edited name wins; metadata failure still adds; duplicate link is skipped; 404 → removed and
-  reported; offline / cancelled / no session → kept with no attempt counted and drain stops; 5th
-  server failure → permanent; background drain skips the WebView fallback; other
+  reported; offline / no session → kept with no attempt counted and drain stops; a server failure moves
+  on to the next item and two in a row stop; 5th server failure → permanent; over 7 days old and still
+  failing → reported (but not when the session is lost); an image that keeps failing is given up on the
+  item's last chance; background drain skips the WebView fallback; other
   account's item untouched; concurrent `drain()` calls upload once.
 - Extension UI: manual test in Simulator (Safari → share a product page → pick list → Add → open Wishie →
   toast + item in list). Screenshots in the PR.
@@ -253,9 +269,9 @@ Swift Testing, `WishieTests/`, no network:
 1. Only **own** lists in the picker (members can't add items today).
 2. The picker reads the **widget snapshot**, so a list created a second ago may be missing until Home
    has loaded once. Accepted; no extra file.
-3. Pending items are **deleted on logout**.
+3. Pending items are **deleted on an explicit logout**, kept when the session expires.
 4. Preselected list = **last list used** in the extension, else next upcoming.
-5. Inbox cap **20**, give up after **5** transient failures.
+5. Inbox cap **20**, give up after **5** server failures or **7 days** without getting through.
 6. Success feedback as a **toast** in the app; background drains report on next foreground.
 7. User can add **before the preview loads**; the app fills in the rest.
 

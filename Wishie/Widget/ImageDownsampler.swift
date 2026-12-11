@@ -39,8 +39,10 @@ enum ImageDownsampler {
     /// Reads the provider's original encoded bytes (never a `UIImage`) and thumbnails them off the caller's actor.
     /// `nonsending`: `NSItemProvider` isn't `Sendable`, so it stays on the caller's actor and only the bytes move.
     nonisolated(nonsending)
-    static func jpeg(from provider: NSItemProvider, maxPixel: Int, quality: Double) async -> Data? {
-        guard let data = await imageData(from: provider) else { return nil }
+    static func jpeg(
+        from provider: NSItemProvider, maxPixel: Int, quality: Double, timeout: Duration = providerLoadTimeout
+    ) async -> Data? {
+        guard let data = await imageData(from: provider, timeout: timeout) else { return nil }
         return await thumbnail(of: data, maxPixel: maxPixel, quality: quality)
     }
 
@@ -50,7 +52,7 @@ enum ImageDownsampler {
     }
 
     nonisolated(nonsending)
-    private static func imageData(from provider: NSItemProvider) async -> Data? {
+    private static func imageData(from provider: NSItemProvider, timeout: Duration) async -> Data? {
         guard let typeId = provider.registeredTypeIdentifiers.first(where: {
             UTType($0)?.conforms(to: .image) == true
         }) else { return nil }
@@ -68,11 +70,13 @@ enum ImageDownsampler {
                 continuation.resume(returning: data)
             }
 
-            _ = provider.loadDataRepresentation(forTypeIdentifier: typeId) { data, _ in
+            let progress = provider.loadDataRepresentation(forTypeIdentifier: typeId) { data, _ in
                 resumeOnce(with: data)
             }
             Task {
-                try? await Task.sleep(for: providerLoadTimeout)
+                try? await Task.sleep(for: timeout)
+                // Stop the transfer too, so a stalled load doesn't keep the bytes coming after we gave up.
+                progress.cancel()
                 resumeOnce(with: nil)
             }
         }

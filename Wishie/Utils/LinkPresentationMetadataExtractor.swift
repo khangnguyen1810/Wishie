@@ -71,12 +71,14 @@ final class LinkPresentationMetadataExtractor: MetadataExtracting {
                 continuation.resume(returning: image)
             }
 
-            provider.loadObject(ofClass: UIImage.self) { object, _ in
+            let progress = provider.loadObject(ofClass: UIImage.self) { object, _ in
                 resumeOnce(with: object as? UIImage)
             }
 
             Task {
                 try? await Task.sleep(nanoseconds: UInt64(imageLoadTimeout * 1_000_000_000))
+                // Stop the transfer too, so a stalled load doesn't keep decoding after we gave up.
+                progress.cancel()
                 resumeOnce(with: nil)
             }
         }

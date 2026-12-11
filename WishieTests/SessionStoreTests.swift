@@ -523,25 +523,52 @@ struct SessionStoreTests {
         )
     }
 
-    @Test func clear_clearsShareInbox() async {
+    /// Waits until every widget/inbox call queued before now has run: they are chained, so the
+    /// `setAccount` of a save queued last finishes after all of them.
+    private func drainQueuedWork(_ store: SessionStore, _ writer: MockWidgetSnapshotWriter) async {
+        let before = await writer.accountUserIds.count
+        await store.save(AuthSession(accessToken: "a", refreshToken: "r", userId: "drained", email: "user@example.com"))
+        await writer.waitUntil { $0.accountUserIds.count > before }
+    }
+
+    /// An expired session isn't the user leaving: the shares stay for when the same account signs back in
+    /// (the processor only sends an item with its own account's token).
+    @Test func clear_keepsShareInbox() async {
         let inbox = MockShareInboxStore(items: [pendingItem()])
-        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: inbox)
+        let writer = MockWidgetSnapshotWriter()
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: writer, shareInbox: inbox)
         await store.save(sampleSession())
 
         await store.clear()
-        await inbox.waitUntilEmpty()
+        await drainQueuedWork(store, writer)
 
-        #expect(await inbox.pendingItems().isEmpty)
+        #expect(await inbox.pendingItems() == [pendingItem()])
     }
 
-    @Test func rejectedRefresh_clearsShareInbox() async {
+    @Test func rejectedRefresh_keepsShareInbox() async {
         let inbox = MockShareInboxStore(items: [pendingItem()])
-        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: inbox)
+        let writer = MockWidgetSnapshotWriter()
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: writer, shareInbox: inbox)
         await store.save(sampleSession(accessToken: TestJWT.expired()))
 
         _ = try? await store.validSession { _ in throw SessionStoreTests.refreshTokenInvalid }
+        await drainQueuedWork(store, writer)
+
+        #expect(await store.current()?.userId == "drained")
+        #expect(await inbox.pendingItems() == [pendingItem()])
+    }
+
+    @Test func signOut_clearsSessionAndShareInbox() async {
+        let inbox = MockShareInboxStore(items: [pendingItem()])
+        let writer = MockWidgetSnapshotWriter()
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: writer, shareInbox: inbox)
+        await store.save(sampleSession())
+
+        await store.signOut()
         await inbox.waitUntilEmpty()
 
+        #expect(await store.current() == nil)
         #expect(await inbox.pendingItems().isEmpty)
+        #expect(await writer.clearAllCount == 1)
     }
 }

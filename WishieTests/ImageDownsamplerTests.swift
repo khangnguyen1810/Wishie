@@ -56,3 +56,31 @@ struct ImageDownsamplerTests {
         #expect(jpeg == nil)
     }
 }
+
+/// A provider whose loader never answers until the test lets it, to check the timeout path.
+private final class StalledLoad: @unchecked Sendable {
+    // @unchecked: written once by the provider's load handler before the test reads it after the timeout.
+    var completion: (@Sendable (Data?, (any Error)?) -> Void)?
+    let progress = Progress(totalUnitCount: 1)
+}
+
+extension ImageDownsamplerTests {
+    @Test func stalledProviderGivesNilAfterTheTimeoutAndResumesOnce() async throws {
+        let stalled = StalledLoad()
+        let provider = NSItemProvider()
+        provider.registerDataRepresentation(forTypeIdentifier: UTType.png.identifier, visibility: .all) { completion in
+            stalled.completion = completion
+            return stalled.progress
+        }
+
+        let jpeg = await ImageDownsampler.jpeg(from: provider, maxPixel: 600, quality: 0.8, timeout: .milliseconds(100))
+
+        #expect(jpeg == nil)
+        // Giving up cancels the transfer instead of leaving it running in the background.
+        #expect(stalled.progress.isCancelled)
+        // The bytes arriving after the deadline must not resume the continuation a second time (a crash).
+        let late = try Self.encodedImage(width: 10, height: 10, type: .png)
+        stalled.completion?(late, nil)
+        try await Task.sleep(for: .milliseconds(100))
+    }
+}

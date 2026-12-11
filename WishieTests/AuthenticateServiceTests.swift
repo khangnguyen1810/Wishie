@@ -104,6 +104,23 @@ struct AuthenticateServiceTests {
         #expect(stored == nil)
     }
 
+    /// Signing out on purpose is the user leaving: their pending shares go with the session.
+    @Test func logoutDeletesPendingShares() async throws {
+        let inbox = MockShareInboxStore(items: [PendingShareItem(
+            version: PendingShareItem.currentVersion, id: "i1", userId: "u1", wishlistId: "w1", wishlistName: "Birthday",
+            url: "https://example.com/p", name: "Shoes", imageFile: nil, createdAt: Date(timeIntervalSince1970: 0), attemptCount: 0
+        )])
+        let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: inbox)
+        await sessionStore.save(sampleSession())
+        let service = AuthenticateService(apiClient: StubAPIClient(), sessionStore: sessionStore)
+
+        try await service.logout()
+        await inbox.waitUntilEmpty()
+
+        #expect(await sessionStore.current() == nil)
+        #expect(await inbox.pendingItems().isEmpty)
+    }
+
     @Test func logoutDoesNothingWhenThereIsNoStoredSession() async throws {
         let stubClient = StubAPIClient()
         let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: nil))

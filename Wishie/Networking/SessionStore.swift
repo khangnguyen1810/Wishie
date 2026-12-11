@@ -32,8 +32,9 @@ actor SessionStore {
 
     /// Tells the widget which account is signed in and wipes its data on sign-out. Nil in tests.
     private let widgetAccount: (any WidgetSnapshotWriting)?
-    /// Pending "Add to Wishie" shares belong to the signed-in account, so they are deleted when the
-    /// session ends. Nil in tests.
+    /// Pending "Add to Wishie" shares belong to the signed-in account, so an explicit sign-out deletes
+    /// them (`signOut()`). An expired session keeps them: each item carries its `userId` and is only
+    /// sent once that account signs in again. Nil in tests.
     private let shareInbox: (any ShareInboxStoring)?
     /// Widget and inbox calls are chained so a `clearAll`/`removeAll` fired by a logout can't overtake
     /// (or be overtaken by) the `setAccount` of the next login. `save`/`clear` stay synchronous for
@@ -99,6 +100,8 @@ actor SessionStore {
         enqueueWidgetUpdate { await $0.setAccount(userId: userId) }
     }
 
+    /// Forgets the session, for a session that ended without the user asking (expired, refresh token
+    /// rejected). Pending shares stay for that account's next sign-in; see `signOut()`.
     func clear() {
         keychain.delete(key: accessTokenKey)
         keychain.delete(key: refreshTokenKey)
@@ -109,6 +112,11 @@ actor SessionStore {
         skewedAccessToken = nil
         generation += 1
         enqueueWidgetUpdate { await $0.clearAll() }
+    }
+
+    /// The user signed out on purpose: forgets the session and deletes their pending shares too.
+    func signOut() {
+        clear()
         enqueueShareInboxWipe()
     }
 

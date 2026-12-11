@@ -185,7 +185,7 @@ final class AuthenticateService: AuthenticateServiceProtocol {
                 _ = try? await apiClient.sendNoContent(.post("/auth/logout", json: json, requiresAuth: false))
             }
         }
-        await sessionStore.clear()
+        await sessionStore.signOut()
     }
 
     func getUserInfo() async throws -> UserModel? {

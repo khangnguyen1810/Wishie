@@ -88,6 +88,7 @@ final class AuthViewModel: ObservableObject {
     /// Clears the persisted session and flips the view model back to a logged-out state.
     /// Shared by `checkToken()` (startup token validation) and `getUserInfo()` (mid-session
     /// `sessionExpired` detection) so both paths respond to an invalid/expired session the same way.
+    /// Uses `clear()`, not `signOut()`: the user didn't leave, so their pending shares wait for them.
     @MainActor
     private func clearSessionAndLogOut() async {
         await sessionStore.clear()

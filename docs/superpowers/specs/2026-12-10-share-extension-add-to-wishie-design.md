@@ -245,8 +245,9 @@ another account signing in can't pick it up.
 When a **different** account then signs in, its items are deleted: they could never be sent, never
 expire (the 7-day check only runs on items the drain tries), and would leave another person's links and
 names on the device. `SessionStore.save` (every sign-in path, email / sign-up / Google, and every token
-refresh) queues `ShareInboxStoring.removeItems(notOwnedBy:)` for the saved account; the **same** account
-signing back in finds nothing to delete and its items are sent. App launch with a cached session calls
+refresh) queues `ShareInboxStoring.removeItems(notOwnedBy:)` for the saved account only when its `userId`
+differs from the previous session's (none after a logout or expiry) and isn't empty, so a token refresh
+never touches the queue; the **same** account signing back in finds nothing to delete and its items are sent. App launch with a cached session calls
 `SessionStore.removeOtherAccountsShares()`, which catches up on a cleanup that a login started but the
 app never finished. The cleanup runs on the same ordered queue as the logout wipe and the widget
 account marker, so a logout and the next login can't overtake each other. A drain running for the old

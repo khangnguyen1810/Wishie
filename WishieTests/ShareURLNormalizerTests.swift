@@ -17,6 +17,21 @@ struct ShareURLNormalizerTests {
         #expect(ShareURLNormalizer.normalize(URL(string: "https://a.com/x?utm_medium=y")!)?.absoluteString == "https://a.com/x")
     }
 
+    @Test func keepsEncodedPlusInKeptValue() {
+        let url = URL(string: "https://shopee.vn/search?q=a%2Bb&utm_source=x")!
+        #expect(ShareURLNormalizer.normalize(url)?.absoluteString == "https://shopee.vn/search?q=a%2Bb")
+    }
+
+    @Test func keepsNestedEncodedURLWhenStripping() {
+        let url = URL(string: "https://a.com/r?url=https%3A%2F%2Fb.com%2Fp%3Fid%3D1&fbclid=z")!
+        #expect(ShareURLNormalizer.normalize(url)?.absoluteString == "https://a.com/r?url=https%3A%2F%2Fb.com%2Fp%3Fid%3D1")
+    }
+
+    @Test func leavesQueryUntouchedWhenNothingIsStripped() {
+        let url = URL(string: "https://a.com/r?url=https%3A%2F%2Fb.com%2Fp&q=a%2Bb")!
+        #expect(ShareURLNormalizer.normalize(url) == url)
+    }
+
     @Test func rejectsNonHTTP() {
         #expect(ShareURLNormalizer.normalize(URL(string: "ftp://a.com/x")!) == nil)
         #expect(ShareURLNormalizer.normalize(URL(string: "wishie://wishlist/1")!) == nil)

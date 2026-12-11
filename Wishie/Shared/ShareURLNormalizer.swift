@@ -12,8 +12,13 @@ enum ShareURLNormalizer {
             return nil
         }
         components.fragment = nil
-        let kept = components.queryItems?.filter { !isTracking($0.name) } ?? []
-        components.queryItems = kept.isEmpty ? nil : kept
+        // Work on the encoded items: assigning `queryItems` re-encodes every value (`%2B` turns into `+`).
+        if let items = components.percentEncodedQueryItems {
+            let kept = items.filter { !isTracking($0.name.removingPercentEncoding ?? $0.name) }
+            if kept.count != items.count {
+                components.percentEncodedQueryItems = kept.isEmpty ? nil : kept
+            }
+        }
         return components.url
     }
 

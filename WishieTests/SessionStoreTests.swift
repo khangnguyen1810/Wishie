@@ -523,14 +523,6 @@ struct SessionStoreTests {
         )
     }
 
-    /// Waits until every widget/inbox call queued before now has run: they are chained, so the
-    /// `setAccount` of a save queued last finishes after all of them.
-    private func drainQueuedWork(_ store: SessionStore, _ writer: MockWidgetSnapshotWriter) async {
-        let before = await writer.accountUserIds.count
-        await store.save(AuthSession(accessToken: "a", refreshToken: "r", userId: "drained", email: "user@example.com"))
-        await writer.waitUntil { $0.accountUserIds.count > before }
-    }
-
     /// An expired session isn't the user leaving: the shares stay for when the same account signs back in
     /// (the processor only sends an item with its own account's token).
     @Test func clear_keepsShareInbox() async {
@@ -540,7 +532,7 @@ struct SessionStoreTests {
         await store.save(sampleSession())
 
         await store.clear()
-        await drainQueuedWork(store, writer)
+        await store.waitForQueuedWork()
 
         #expect(await inbox.pendingItems() == [pendingItem()])
     }
@@ -552,10 +544,80 @@ struct SessionStoreTests {
         await store.save(sampleSession(accessToken: TestJWT.expired()))
 
         _ = try? await store.validSession { _ in throw SessionStoreTests.refreshTokenInvalid }
-        await drainQueuedWork(store, writer)
+        await store.waitForQueuedWork()
 
-        #expect(await store.current()?.userId == "drained")
+        #expect(await store.current() == nil)
         #expect(await inbox.pendingItems() == [pendingItem()])
+    }
+
+    private func pendingItem(id: String, userId: String) -> PendingShareItem {
+        PendingShareItem(
+            version: PendingShareItem.currentVersion, id: id, userId: userId, wishlistId: "w1", wishlistName: "Birthday",
+            url: "https://example.com/\(id)", name: "Shoes", imageFile: nil, createdAt: Date(timeIntervalSince1970: 0), attemptCount: 0
+        )
+    }
+
+    /// The old account's links and names must not stay on the device, invisible and unsendable, under someone else.
+    @Test func loginAsAnotherAccountAfterExpiry_deletesTheOldAccountsShares() async {
+        let inbox = MockShareInboxStore(items: [pendingItem(id: "old", userId: "u1")])
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: inbox)
+        await store.save(sampleSession())
+
+        await store.clear()
+        await store.save(AuthSession(accessToken: "a2", refreshToken: "r2", userId: "u2", email: "other@example.com"))
+        await store.waitForQueuedWork()
+
+        #expect(await inbox.pendingItems().isEmpty)
+        #expect(await inbox.removedIds == ["old"])
+    }
+
+    @Test func sameAccountLoggingBackIn_keepsItsShares() async {
+        let inbox = MockShareInboxStore(items: [pendingItem(id: "mine", userId: "u1")])
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: inbox)
+        await store.save(sampleSession())
+
+        await store.clear()
+        await store.save(sampleSession(accessToken: "a2", refreshToken: "r2"))
+        await store.waitForQueuedWork()
+
+        #expect(await inbox.pendingItems().map(\.id) == ["mine"])
+    }
+
+    /// Covers a launch with a cached session after a cleanup that never ran (app killed mid-login).
+    @Test func pruneForRestoredSession_deletesOtherAccountsShares() async {
+        let keychain = InMemoryKeychain()
+        await SessionStore(keychain: keychain, widgetAccount: nil, shareInbox: nil).save(sampleSession())
+        let inbox = MockShareInboxStore(items: [pendingItem(id: "mine", userId: "u1"), pendingItem(id: "theirs", userId: "u9")])
+        let store = SessionStore(keychain: keychain, widgetAccount: nil, shareInbox: inbox)
+
+        await store.removeOtherAccountsShares()
+        await store.waitForQueuedWork()
+
+        #expect(await inbox.pendingItems().map(\.id) == ["mine"])
+    }
+
+    @Test func pruneWithoutSession_keepsEveryShare() async {
+        let inbox = MockShareInboxStore(items: [pendingItem(id: "mine", userId: "u1")])
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: inbox)
+
+        await store.removeOtherAccountsShares()
+        await store.waitForQueuedWork()
+
+        #expect(await inbox.pendingItems().map(\.id) == ["mine"])
+    }
+
+    /// Queued work runs in order: a logout's wipe and the next login's cleanup can't overtake each other.
+    @Test func signOutThenLogin_wipesThenKeepsTheNewAccountsLaterShares() async throws {
+        let inbox = MockShareInboxStore(items: [pendingItem(id: "old", userId: "u1")])
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: inbox)
+        await store.save(sampleSession())
+
+        await store.signOut()
+        await store.save(AuthSession(accessToken: "a2", refreshToken: "r2", userId: "u2", email: "other@example.com"))
+        await store.waitForQueuedWork()
+        try await inbox.add(pendingItem(id: "new", userId: "u2"), imageJPEG: nil)
+
+        #expect(await inbox.pendingItems().map(\.id) == ["new"])
     }
 
     @Test func signOut_clearsSessionAndShareInbox() async {

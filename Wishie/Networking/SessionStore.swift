@@ -34,7 +34,8 @@ actor SessionStore {
     private let widgetAccount: (any WidgetSnapshotWriting)?
     /// Pending "Add to Wishie" shares belong to the signed-in account, so an explicit sign-out deletes
     /// them (`signOut()`). An expired session keeps them: each item carries its `userId` and is only
-    /// sent once that account signs in again. Nil in tests.
+    /// sent once that account signs in again. When a different account signs in instead, `save` deletes
+    /// them, so another person's links never linger on the device. Nil in tests.
     private let shareInbox: (any ShareInboxStoring)?
     /// Widget and inbox calls are chained so a `clearAll`/`removeAll` fired by a logout can't overtake
     /// (or be overtaken by) the `setAccount` of the next login. `save`/`clear` stay synchronous for
@@ -61,12 +62,31 @@ actor SessionStore {
         enqueueOrdered { await inbox.removeAll() }
     }
 
+    /// Ordered after any earlier wipe/cleanup, so the last account to sign in decides what is kept.
+    private func enqueueShareInboxCleanup(keeping userId: String) {
+        guard let inbox = shareInbox else { return }
+        enqueueOrdered { await inbox.removeItems(notOwnedBy: userId) }
+    }
+
     private func enqueueOrdered(_ work: @escaping @Sendable () async -> Void) {
         let previous = widgetTask
         widgetTask = Task {
             await previous?.value
             await work()
         }
+    }
+
+    /// For a launch that restores the stored session without a `save`: catches up on a cleanup that a
+    /// login started but never finished (the app was killed first). Does nothing when signed out, since
+    /// the account whose shares are waiting may be the next one to sign in.
+    func removeOtherAccountsShares() {
+        guard let userId = current()?.userId else { return }
+        enqueueShareInboxCleanup(keeping: userId)
+    }
+
+    /// Waits for the widget/inbox work queued so far. For tests.
+    func waitForQueuedWork() async {
+        await widgetTask?.value
     }
 
     func current() -> AuthSession? {
@@ -98,6 +118,9 @@ actor SessionStore {
         cachedSession = session
         let userId = session.userId
         enqueueWidgetUpdate { await $0.setAccount(userId: userId) }
+        // Every sign-in path (email, sign-up, Google) and every refresh ends here. A refresh keeps the
+        // same account, so for it this finds nothing to delete.
+        enqueueShareInboxCleanup(keeping: userId)
     }
 
     /// Forgets the session, for a session that ended without the user asking (expired, refresh token

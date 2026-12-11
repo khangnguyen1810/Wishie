@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import OSLog
 
 /// One product shared from the share extension, waiting for the app to upload it. Foundation-only: shared with the extension.
 struct PendingShareItem: Codable, Sendable, Equatable, Identifiable {
@@ -37,9 +38,11 @@ protocol ShareInboxStoring: Sendable {
 }
 
 /// Folder-backed inbox: one `<id>.json` per item plus an optional `<id>.jpg`.
-/// Readers never throw: unreadable or unknown-version files read as "nothing there" and are left on disk.
+/// Readers never throw: unreadable or newer-version files read as "nothing there" and are left on disk.
 actor ShareInboxStore: ShareInboxStoring {
     static let maxItems = 20
+
+    private static let logger = Logger(subsystem: "com.khangnguyen.Wishie", category: "ShareInboxStore")
 
     private static let jsonExtension = "json"
 
@@ -61,7 +64,14 @@ actor ShareInboxStore: ShareInboxStoring {
         let decoder = WidgetStorage.makeDecoder()
         return jsonFiles()
             .compactMap { try? decoder.decode(PendingShareItem.self, from: Data(contentsOf: $0)) }
-            .filter { $0.version == PendingShareItem.currentVersion }
+            .filter { item in
+                // A newer extension wrote it; a later app update will read it.
+                guard item.version <= PendingShareItem.currentVersion else {
+                    Self.logger.notice("Skipping shared item \(item.id, privacy: .public) with newer version \(item.version, privacy: .public)")
+                    return false
+                }
+                return true
+            }
             .sorted { $0.createdAt < $1.createdAt }
     }
 
@@ -104,9 +114,12 @@ actor ShareInboxStore: ShareInboxStoring {
         }
     }
 
+    /// Does nothing for an item that is gone: a sign-out may have wiped the inbox while a drain was settling it.
     func update(_ item: PendingShareItem) {
+        let url = jsonURL(for: item.id)
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
         guard let data = try? WidgetStorage.makeEncoder().encode(item) else { return }
-        try? data.write(to: jsonURL(for: item.id), options: .atomic)
+        try? data.write(to: url, options: .atomic)
     }
 
     func remove(id: String) {

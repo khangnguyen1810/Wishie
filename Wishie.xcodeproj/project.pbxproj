@@ -130,6 +130,7 @@
 		E7CD08A6F7DC545FB2E9B8DB /* Exceptions for "Wishie" folder in "WishieShare" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				CustomView/WishieButton.swift,
 				Helper/ColorExtension.swift,
 				Models/GradientWishlishTheme.swift,
 				Models/ProductMetadata.swift,
@@ -145,6 +146,7 @@
 				Resources/WishieCustomFont.swift,
 				Shared/ShareInbox.swift,
 				Shared/ShareListOptions.swift,
+				Shared/ShareSheetRules.swift,
 				Shared/ShareURLNormalizer.swift,
 				Shared/WidgetSnapshot.swift,
 				Shared/WidgetSnapshotReader.swift,
@@ -930,6 +932,7 @@
 		6F4432C89623903EB1D3865C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = WishieShare/WishieShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -959,6 +962,7 @@
 		2DB9DA00204C956932DD877D /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = WishieShare/WishieShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;

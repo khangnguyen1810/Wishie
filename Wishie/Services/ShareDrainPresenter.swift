@@ -42,10 +42,10 @@ final class ShareDrainPresenter: ObservableObject {
         guard !isDraining else { return }
         isDraining = true
         defer { isDraining = false }
-        var report = await drain()
-        if let userId = await currentUserId(), let stashed = stash.take(userId: userId) {
-            report = stashed.merged(with: report)
-        }
+        // The drain records its own report (and any background run's) in the stash; the returned copy is
+        // also handed to every caller that joined the run, so presenting it as well would show it twice.
+        _ = await drain()
+        guard let userId = await currentUserId(), let report = stash.take(userId: userId) else { return }
         if !report.added.isEmpty {
             await refreshWidget()
             itemsAddedCount += 1

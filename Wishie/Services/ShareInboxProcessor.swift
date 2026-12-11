@@ -57,22 +57,27 @@ actor ShareInboxProcessor {
     private let service: any WishlistServiceProtocol
     private let metadataService: any ProductMetadataServiceProtocol
     private let currentUserId: @Sendable () async -> String?
+    private let stash: any ShareReportStashing
     private var running: Task<ShareDrainReport, Never>?
 
     init(
         inbox: any ShareInboxStoring,
         service: any WishlistServiceProtocol,
         metadata: any ProductMetadataServiceProtocol,
+        stash: any ShareReportStashing = FileShareReportStash.shared,
         currentUserId: @escaping @Sendable () async -> String?
     ) {
         self.inbox = inbox
         self.service = service
         self.metadataService = metadata
+        self.stash = stash
         self.currentUserId = currentUserId
     }
 
     /// Single flight: a call made while a drain is running waits for that drain and gets its report,
     /// so foreground and background triggers never upload the same item twice.
+    /// Every caller of a run gets the same report, so the run records it in the stash itself, once;
+    /// callers must read what to show from the stash, not from the returned report.
     func drain() async -> ShareDrainReport {
         if let running { return await running.value }
         let task = Task { await self.drainOnce() }
@@ -114,6 +119,10 @@ actor ShareInboxProcessor {
                 }
             }
             guard await settle(item, disposition, into: &report) else { break }
+        }
+        // Under the run's user: the items belong to that account even if another one signed in meanwhile.
+        if !report.isEmpty {
+            stash.merge(report, userId: userId)
         }
         return report
     }

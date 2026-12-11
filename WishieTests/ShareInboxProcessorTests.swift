@@ -40,9 +40,10 @@ struct ShareInboxProcessorTests {
         inbox: MockShareInboxStore,
         service: MockWishlistService = MockWishlistService(),
         metadata: MockProductMetadataService = MockProductMetadataService(),
+        stash: InMemoryShareReportStash = InMemoryShareReportStash(),
         userId: String? = "u1"
     ) -> ShareInboxProcessor {
-        ShareInboxProcessor(inbox: inbox, service: service, metadata: metadata, currentUserId: { userId })
+        ShareInboxProcessor(inbox: inbox, service: service, metadata: metadata, stash: stash, currentUserId: { userId })
     }
 
     private func jpegData() throws -> Data {
@@ -325,8 +326,9 @@ struct ShareInboxProcessorTests {
         let inbox = MockShareInboxStore(items: [first, second])
         let service = MockWishlistService()
         let calls = OSAllocatedUnfairLock(initialState: 0)
+        let stash = InMemoryShareReportStash()
         let processor = ShareInboxProcessor(
-            inbox: inbox, service: service, metadata: MockProductMetadataService(),
+            inbox: inbox, service: service, metadata: MockProductMetadataService(), stash: stash,
             currentUserId: {
                 calls.withLock { count in
                     count += 1
@@ -342,6 +344,9 @@ struct ShareInboxProcessorTests {
         #expect(await inbox.updated.isEmpty)
         #expect(report.added.count == expectedAdded)
         #expect(report.failed.isEmpty)
+        // Recorded for the account the drain ran for, even though another one is signed in now.
+        #expect(stash.mergeCount == (expectedAdded == 0 ? 0 : 1))
+        #expect(stash.take(userId: "u1") == (expectedAdded == 0 ? nil : report))
     }
 
     @Test func whitespaceNameIsReportedAsHost() async throws {
@@ -366,20 +371,46 @@ struct ShareInboxProcessorTests {
         #expect(report.isEmpty)
     }
 
-    @Test func concurrentDrainsUploadOnce() async throws {
+    @Test func runRecordsItsReportInTheStash() async throws {
+        let inbox = MockShareInboxStore(items: [pending()])
+        let stash = InMemoryShareReportStash()
+
+        let report = await makeProcessor(inbox: inbox, stash: stash).drain()
+
+        #expect(stash.mergeCount == 1)
+        #expect(stash.take(userId: "u1") == report)
+        #expect(report.added.count == 1)
+    }
+
+    @Test func emptyRunRecordsNothing() async throws {
+        let stash = InMemoryShareReportStash()
+
+        _ = await makeProcessor(inbox: MockShareInboxStore(items: [pending(user: "u2")]), stash: stash).drain()
+        _ = await makeProcessor(inbox: MockShareInboxStore(items: [pending()]), stash: stash, userId: nil).drain()
+
+        #expect(stash.mergeCount == 0)
+    }
+
+    /// Joining callers (a foreground drain during a background one) share one run, and that run is recorded once.
+    @Test func concurrentDrainsUploadAndRecordOnce() async throws {
         let inbox = MockShareInboxStore(items: [pending()])
         let service = MockWishlistService()
         let gate = AsyncGate()
         service.addWishlistItemGate = gate
-        let processor = makeProcessor(inbox: inbox, service: service)
+        let stash = InMemoryShareReportStash()
+        let processor = makeProcessor(inbox: inbox, service: service, stash: stash)
 
-        async let a = processor.drain()
-        async let b = processor.drain()
+        let first = Task { await processor.drain() }
         await gate.waitUntilEntered()
+        let second = Task { await processor.drain() }
+        // Give the second caller time to join; any interleaving must still record a single report.
+        for _ in 0..<20 { await Task.yield() }
         gate.open()
-        let reports = await (a, b)
+        let reports = await (first.value, second.value)
 
         #expect(service.addedItems.count == 1)
-        #expect(reports.0.added.count + reports.1.added.count >= 1)
+        #expect(reports.0.added.count == 1)
+        #expect(stash.mergeCount == 1)
+        #expect(stash.take(userId: "u1")?.added.count == 1)
     }
 }

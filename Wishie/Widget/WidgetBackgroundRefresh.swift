@@ -59,11 +59,8 @@ enum WidgetBackgroundRefresh {
         let box = TaskBox(task)
         let work = Task {
             var success = await WidgetRefresher.shared.refresh()
+            // Background drains are silent: the processor stashes the report for the next foreground drain.
             let report = await ShareInboxProcessor.shared.drain()
-            if !report.isEmpty, let userId = await SessionStore.shared.current()?.userId {
-                // Background drains are silent; the next foreground drain shows what happened.
-                FileShareReportStash.shared.merge(report, userId: userId)
-            }
             if !report.added.isEmpty {
                 success = await WidgetRefresher.shared.refresh() && success
             }

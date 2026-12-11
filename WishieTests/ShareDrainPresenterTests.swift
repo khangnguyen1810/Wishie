@@ -27,6 +27,7 @@ struct ShareDrainPresenterTests {
             },
             refreshWidget: { refreshes.bump() },
             stash: stash,
+            pendingItems: { [] },
             currentUserId: { "u1" }
         )
     }
@@ -71,6 +72,7 @@ struct ShareDrainPresenterTests {
             },
             refreshWidget: { refreshes.bump() },
             stash: stash,
+            pendingItems: { [] },
             currentUserId: { "u1" }
         )
 
@@ -115,6 +117,7 @@ struct ShareDrainPresenterTests {
             drain: { await processor.drain() },
             refreshWidget: { refreshes.bump() },
             stash: stash,
+            pendingItems: { [] },
             currentUserId: { "u1" }
         )
 
@@ -174,5 +177,125 @@ struct ShareDrainPresenterTests {
         #expect(presenter.failureText == nil)
         #expect(presenter.itemsAddedCount == 0)
         #expect(refreshes.count == 0)
+    }
+
+    // MARK: - Progress toast
+
+    private let pendingItem = PendingShareItem(
+        version: PendingShareItem.currentVersion, id: "p1", userId: "u1",
+        wishlistId: "w1", wishlistName: "Birthday", url: "https://shopee.vn/p/1", name: "Lamp",
+        imageFile: nil, createdAt: Date(timeIntervalSince1970: 1_000), attemptCount: 0
+    )
+
+    @Test func progressToastShowsWhileDrainingThenTurnsIntoTheResult() async throws {
+        let gate = AsyncGate()
+        let stash = InMemoryShareReportStash()
+        let report = backgroundReport
+        let presenter = ShareDrainPresenter(
+            drain: {
+                try? await gate.wait()
+                stash.merge(report, userId: "u1")
+                return report
+            },
+            refreshWidget: {},
+            stash: stash,
+            pendingItems: { [self.pendingItem] },
+            currentUserId: { "u1" }
+        )
+
+        let run = Task { await presenter.drainAndPresent() }
+        await gate.waitUntilEntered()
+
+        let progress = try #require(presenter.toast)
+        #expect(progress.text == "Adding 1 item to Birthday…")
+        #expect(progress.isInProgress)
+
+        gate.open()
+        await run.value
+
+        let done = try #require(presenter.toast)
+        #expect(done.text == "Added 1 item to Birthday")
+        #expect(!done.isInProgress)
+        #expect(done.wishlistId == "w1")
+        // Same toast, updated in place: it doesn't slide out and back in.
+        #expect(done.id == progress.id)
+    }
+
+    @Test func progressToastIsRemovedWhenNothingWasAdded() async {
+        let report = ShareDrainReport(failed: [FailedItem(name: "Lamp", wishlistName: "Birthday", reason: "Gone")])
+        let stash = InMemoryShareReportStash()
+        let presenter = ShareDrainPresenter(
+            drain: {
+                stash.merge(report, userId: "u1")
+                return report
+            },
+            refreshWidget: {},
+            stash: stash,
+            pendingItems: { [self.pendingItem] },
+            currentUserId: { "u1" }
+        )
+
+        await presenter.drainAndPresent()
+
+        #expect(presenter.toast == nil)
+        #expect(presenter.failureText?.contains("Lamp") == true)
+    }
+
+    /// Offline: the items stay in the inbox for the next run and nothing is reported.
+    @Test func progressToastIsRemovedWhenTheDrainReportsNothing() async {
+        let presenter = ShareDrainPresenter(
+            drain: { ShareDrainReport() },
+            refreshWidget: {},
+            stash: InMemoryShareReportStash(),
+            pendingItems: { [self.pendingItem] },
+            currentUserId: { "u1" }
+        )
+
+        await presenter.drainAndPresent()
+
+        #expect(presenter.toast == nil)
+    }
+
+    @Test func noProgressToastWhenTheInboxIsEmpty() async {
+        let gate = AsyncGate()
+        let presenter = ShareDrainPresenter(
+            drain: {
+                try? await gate.wait()
+                return ShareDrainReport()
+            },
+            refreshWidget: {},
+            stash: InMemoryShareReportStash(),
+            pendingItems: { [] },
+            currentUserId: { "u1" }
+        )
+
+        let run = Task { await presenter.drainAndPresent() }
+        await gate.waitUntilEntered()
+        #expect(presenter.toast == nil)
+        gate.open()
+        await run.value
+    }
+
+    /// The widget refresh reloads every list; the user shouldn't wait for it to see the result.
+    @Test func resultToastIsShownBeforeTheWidgetRefresh() async {
+        let stash = InMemoryShareReportStash()
+        let report = backgroundReport
+        var toastDuringRefresh: ShareDrainToast?
+        var presenter: ShareDrainPresenter!
+        presenter = ShareDrainPresenter(
+            drain: {
+                stash.merge(report, userId: "u1")
+                return report
+            },
+            refreshWidget: { toastDuringRefresh = presenter.toast },
+            stash: stash,
+            pendingItems: { [self.pendingItem] },
+            currentUserId: { "u1" }
+        )
+
+        await presenter.drainAndPresent()
+
+        #expect(toastDuringRefresh?.text == "Added 1 item to Birthday")
+        #expect(toastDuringRefresh?.isInProgress == false)
     }
 }

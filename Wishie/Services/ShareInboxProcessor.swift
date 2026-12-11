@@ -87,6 +87,12 @@ actor ShareInboxProcessor {
         return report
     }
 
+    /// What the next drain would upload for the signed-in account, for the progress toast.
+    func pendingItems() async -> [PendingShareItem] {
+        guard let userId = await currentUserId() else { return [] }
+        return await inbox.pendingItems().filter { $0.userId == userId }
+    }
+
     private func drainOnce() async -> ShareDrainReport {
         guard let userId = await currentUserId() else { return ShareDrainReport() }
         // Items from another account stay put: that account drains them after signing back in.

@@ -3,6 +3,7 @@
 //  WishieTests
 //
 
+import Foundation
 import Testing
 @testable import Wishie
 
@@ -54,5 +55,31 @@ struct ShareDrainMessageTests {
         #expect(lines.count == 2)
         #expect(lines[0].hasPrefix("Lamp") && lines[0].contains("The list no longer exists"))
         #expect(lines[1].hasPrefix("Mug") && lines[1].contains("You can't add to this list"))
+    }
+
+    // MARK: - Progress
+
+    private func pending(_ listId: String = "w1", _ name: String = "Birthday") -> PendingShareItem {
+        PendingShareItem(
+            version: PendingShareItem.currentVersion, id: UUID().uuidString, userId: "u1",
+            wishlistId: listId, wishlistName: name, url: "https://shopee.vn/p/1", name: "",
+            imageFile: nil, createdAt: Date(timeIntervalSince1970: 0), attemptCount: 0
+        )
+    }
+
+    @Test func progressOneItemOneList() {
+        #expect(ShareDrainMessage.progress(for: [pending()]) == "Adding 1 item to Birthday…")
+    }
+
+    @Test func progressManyItemsOneList() {
+        #expect(ShareDrainMessage.progress(for: [pending(), pending()]) == "Adding 2 items to Birthday…")
+    }
+
+    @Test func progressManyLists() {
+        #expect(ShareDrainMessage.progress(for: [pending(), pending("w2", "Xmas")]) == "Adding 2 items to 2 lists…")
+    }
+
+    @Test func noProgressWithoutPendingItems() {
+        #expect(ShareDrainMessage.progress(for: []) == nil)
     }
 }

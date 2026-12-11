@@ -43,7 +43,7 @@ final class ShareViewModel: ObservableObject {
     @Published private(set) var isSaving = false
     @Published private(set) var hasFinished = false
     @Published var selectedListId: String?
-    /// The one downsampled preview image; the full-size LinkPresentation image is dropped right away.
+    /// The one downsampled preview image; a full-size image is never decoded.
     @Published var previewImage: UIImage?
     @Published var name = "" {
         didSet {
@@ -144,9 +144,11 @@ final class ShareViewModel: ObservableObject {
     private func startPreview(for url: URL) {
         preview = .loading
         previewTask = Task { [weak self] in
-            let metadata = try? await LinkPresentationMetadataExtractor().extract(from: url)
+            let result = try? await LinkPresentationMetadataExtractor().extractWithThumbnail(
+                from: url, maxPixel: Self.imageMaxPixel, quality: Self.imageQuality
+            )
             guard !Task.isCancelled, let self, self.preview == .loading else { return }
-            await self.applyPreview(metadata)
+            self.applyPreview(result?.metadata, thumbnailJPEG: result?.thumbnailJPEG)
         }
         timeoutTask = Task { [weak self] in
             try? await Task.sleep(for: Self.previewTimeout)
@@ -157,7 +159,7 @@ final class ShareViewModel: ObservableObject {
         }
     }
 
-    private func applyPreview(_ metadata: ProductMetadata?) async {
+    private func applyPreview(_ metadata: ProductMetadata?, thumbnailJPEG: Data?) {
         guard let metadata else {
             timeoutTask?.cancel()
             preview = .unavailable
@@ -167,11 +169,9 @@ final class ShareViewModel: ObservableObject {
         name = ShareSheetRules.nameAfterPreview(current: name, isEdited: isNameEdited, previewTitle: metadata.title)
         isApplyingPreview = false
 
-        if let image = metadata.localImage {
-            let jpeg = await Self.downsampledJPEG(from: image)
-            guard !Task.isCancelled, preview == .loading else { return }
-            imageJPEG = jpeg
-            previewImage = jpeg.flatMap(UIImage.init(data:))
+        if let thumbnailJPEG {
+            imageJPEG = thumbnailJPEG
+            previewImage = UIImage(data: thumbnailJPEG)
         }
         timeoutTask?.cancel()
         preview = .loaded
@@ -283,15 +283,6 @@ final class ShareViewModel: ObservableObject {
                 }
             }
         }
-    }
-
-    // MARK: - Image
-
-    /// Off the main actor: encoding a full-size LinkPresentation image is the heaviest step of the sheet.
-    @concurrent
-    private static func downsampledJPEG(from image: UIImage) async -> Data? {
-        guard let data = image.jpegData(compressionQuality: 1) else { return nil }
-        return ImageDownsampler.jpeg(from: data, maxPixel: imageMaxPixel, quality: imageQuality)
     }
 }
 

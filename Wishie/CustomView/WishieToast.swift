@@ -20,7 +20,7 @@ struct WishieToast: View {
             onDismiss()
         } label: {
             Text(text)
-                .font(.wishies(.bold, 15))
+                .font(.wishies(.bold, 15, relativeTo: .subheadline))
                 .foregroundStyle(Color.lightYellow)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 20)

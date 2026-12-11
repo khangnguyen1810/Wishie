@@ -56,7 +56,7 @@ final class APIService: APIServiceProtocol {
                 throw retryError
             }
             guard let httpResponse = dataResponse.response else {
-                throw WishieError.transport(afError.localizedDescription)
+                throw Self.noResponseError(for: afError)
             }
             let data = dataResponse.data ?? Data()
             if httpResponse.statusCode == 401 {
@@ -71,6 +71,18 @@ final class APIService: APIServiceProtocol {
         } catch {
             throw WishieError.invalidResponse
         }
+    }
+
+    /// `.transport` only when the request went out and the network failed it (offline, timeout,
+    /// connection lost, cancelled). A request that couldn't be built on the device (parameter or
+    /// multipart encoding, an adapter error, an invalid URL) fails the same way on every retry, so it
+    /// is `.unknown`: callers that retry transport errors without limit would otherwise loop on it.
+    static func noResponseError(for afError: AFError) -> WishieError {
+        if afError.isSessionTaskError || afError.isExplicitlyCancelledError
+            || afError.isSessionInvalidatedError || afError.isServerTrustEvaluationError {
+            return .transport(afError.localizedDescription)
+        }
+        return .unknown(afError.localizedDescription)
     }
 
     private static func prettyPrinted(_ data: Data) -> String {

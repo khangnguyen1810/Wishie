@@ -73,6 +73,29 @@ extension UserDefaultsSharingTests {
             #expect(stored == nil)
         }
 
+        /// The session expiring isn't the user signing out: pending shares stay for the next sign-in.
+        @Test func sessionExpiredDuringCheckTokenKeepsPendingShares() async throws {
+            let mockService = MockAuthenticateService()
+            mockService.getUserInfoError = WishieError.sessionExpired
+            let pending = PendingShareItem(
+                version: PendingShareItem.currentVersion, id: "i1", userId: "u1", wishlistId: "w1", wishlistName: "Birthday",
+                url: "https://example.com/p", name: "Shoes", imageFile: nil, createdAt: Date(timeIntervalSince1970: 0), attemptCount: 0
+            )
+            let inbox = MockShareInboxStore(items: [pending])
+            let writer = MockWidgetSnapshotWriter()
+            let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: writer, shareInbox: inbox)
+            await sessionStore.save(sampleSession())
+
+            _ = AuthViewModel(authService: mockService, sessionStore: sessionStore, profileCache: makeProfileCache())
+            await writer.waitUntil(timeout: .seconds(5)) { $0.clearAllCount > 0 }
+            // Widget and inbox work is chained: once a later save's setAccount ran, any wipe queued by the clear has too.
+            await sessionStore.save(sampleSession(userId: "u2"))
+            await writer.waitUntil { $0.accountUserIds.count == 2 }
+
+            #expect(await writer.clearAllCount == 1)
+            #expect(await inbox.pendingItems() == [pending])
+        }
+
         /// Stored tokens + cached profile → logged in synchronously in init, before any API call,
         /// so the root coordinator opens Home immediately.
         @Test func storedSessionAndCachedProfileLogsInImmediately() async throws {

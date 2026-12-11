@@ -1,7 +1,15 @@
 import Foundation
 
 protocol ProductMetadataServiceProtocol: Sendable {
-    func fetchMetadata(from urlString: String) async throws -> ProductMetadata
+    /// `allowsWebViewFallback: false` uses LinkPresentation only: a WKWebView is slow and can hang
+    /// while the app is in the background.
+    func fetchMetadata(from urlString: String, allowsWebViewFallback: Bool) async throws -> ProductMetadata
+}
+
+extension ProductMetadataServiceProtocol {
+    func fetchMetadata(from urlString: String) async throws -> ProductMetadata {
+        try await fetchMetadata(from: urlString, allowsWebViewFallback: true)
+    }
 }
 
 final class ProductMetadataService: ProductMetadataServiceProtocol {
@@ -20,18 +28,21 @@ final class ProductMetadataService: ProductMetadataServiceProtocol {
         self.makeWebViewExtractor = makeWebViewExtractor
     }
 
-    func fetchMetadata(from urlString: String) async throws -> ProductMetadata {
+    func fetchMetadata(from urlString: String, allowsWebViewFallback: Bool) async throws -> ProductMetadata {
         guard let url = URL(string: urlString) else {
             throw URLError(.badURL)
         }
         guard url.scheme == "https" || url.scheme == "http" else {
             throw URLError(.badURL)
         }
-        return try await resolve(url: url)
+        return try await resolve(url: url, allowsWebViewFallback: allowsWebViewFallback)
     }
 
     @MainActor
-    private func resolve(url: URL) async throws -> ProductMetadata {
+    private func resolve(url: URL, allowsWebViewFallback: Bool) async throws -> ProductMetadata {
+        guard allowsWebViewFallback else {
+            return try await makeLinkPresentationExtractor().extract(from: url)
+        }
         let linkPresentationResult = try? await makeLinkPresentationExtractor().extract(from: url)
 
         // LinkPresentation is enough only when it produced both a title and an

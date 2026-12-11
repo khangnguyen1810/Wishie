@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import os
 @testable import Wishie
 
 // @unchecked: `results` is mutable, but tests set it up before the code under test runs and
@@ -8,8 +9,13 @@ import UIKit
 final class MockProductMetadataService: ProductMetadataServiceProtocol, @unchecked Sendable {
     /// Map of URL -> result. Missing URL or `.failure` simulates a dead/invalid link.
     var results: [String: Result<ProductMetadata, Error>] = [:]
+    /// Locked: unlike `results`, it is written during concurrent fetches.
+    private let recordedFlags = OSAllocatedUnfairLock<[Bool]>(initialState: [])
+    /// `allowsWebViewFallback` of every call, in order.
+    var webViewFallbackFlags: [Bool] { recordedFlags.withLock { $0 } }
 
-    func fetchMetadata(from urlString: String) async throws -> ProductMetadata {
+    func fetchMetadata(from urlString: String, allowsWebViewFallback: Bool) async throws -> ProductMetadata {
+        recordedFlags.withLock { $0.append(allowsWebViewFallback) }
         switch results[urlString] {
         case .success(let metadata): return metadata
         case .failure(let error): throw error

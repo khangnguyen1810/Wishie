@@ -41,9 +41,14 @@ struct ShareInboxProcessorTests {
         service: MockWishlistService = MockWishlistService(),
         metadata: MockProductMetadataService = MockProductMetadataService(),
         stash: InMemoryShareReportStash = InMemoryShareReportStash(),
+        allowsWebViewFallback: Bool = true,
         userId: String? = "u1"
     ) -> ShareInboxProcessor {
-        ShareInboxProcessor(inbox: inbox, service: service, metadata: metadata, stash: stash, currentUserId: { userId })
+        ShareInboxProcessor(
+            inbox: inbox, service: service, metadata: metadata, stash: stash,
+            allowsWebViewFallback: { allowsWebViewFallback },
+            currentUserId: { userId }
+        )
     }
 
     private func jpegData() throws -> Data {
@@ -156,8 +161,7 @@ struct ShareInboxProcessorTests {
     }
 
     @Test(arguments: [
-        WishieError.transport("offline"),
-        .server(statusCode: 503, message: "Service Unavailable"),
+        WishieError.server(statusCode: 503, message: "Service Unavailable"),
         .server(statusCode: 429, message: "Too Many Requests"),
         .server(statusCode: 408, message: "Request Timeout")
     ])
@@ -258,22 +262,125 @@ struct ShareInboxProcessorTests {
         ])
     }
 
-    @Test func offlineKeepsItemsAndStopsDrain() async throws {
-        let first = pending(url: Self.url, createdAt: Date(timeIntervalSince1970: 1))
+    /// The device never reached the server (offline, timeout, connection lost when the background
+    /// time ran out): nothing is wrong with the item, so the try costs it nothing.
+    @Test(arguments: [
+        "The Internet connection appears to be offline.",
+        "The request timed out.",
+        "The network connection was lost.",
+        "cancelled"
+    ])
+    func offlineKeepsItemsUncountedAndStopsDrain(message: String) async throws {
+        let first = pending(url: Self.url, createdAt: Date(timeIntervalSince1970: 1), attemptCount: 4)
         let second = pending(url: Self.otherURL, createdAt: Date(timeIntervalSince1970: 2))
         let inbox = MockShareInboxStore(items: [second, first])
         let service = MockWishlistService()
-        service.addWishlistItemResult = .failure(.transport("offline"))
+        service.addWishlistItemResult = .failure(.transport(message))
 
         let report = await makeProcessor(inbox: inbox, service: service).drain()
 
         #expect(service.addedItems.map(\.id) == [first.id])
-        let updated = await inbox.updated
-        #expect(updated.map(\.id) == [first.id])
-        #expect(updated.first?.attemptCount == 1)
+        #expect(await inbox.updated.isEmpty)
         #expect(await inbox.removedIds.isEmpty)
-        #expect(report.failed.isEmpty)
         #expect(report.isEmpty)
+    }
+
+    @Test func offlineListFetchKeepsItemUncounted() async throws {
+        let item = pending(attemptCount: 4)
+        let inbox = MockShareInboxStore(items: [item])
+        let service = MockWishlistService()
+        service.getWishlistResult = .failure(.transport("The Internet connection appears to be offline."))
+
+        let report = await makeProcessor(inbox: inbox, service: service).drain()
+
+        #expect(await inbox.updated.isEmpty)
+        #expect(await inbox.removedIds.isEmpty)
+        #expect(report.isEmpty)
+    }
+
+    /// Raw errors that never reached the server: the background task's time ran out (the request is
+    /// cancelled) or URLSession reported an offline device before `APIClient` wrapped it.
+    @Test(arguments: [
+        CancellationError() as any Error,
+        URLError(.cancelled),
+        URLError(.notConnectedToInternet),
+        URLError(.timedOut),
+        URLError(.networkConnectionLost)
+    ])
+    func backgroundExpiryOrOfflineThrowKeepsItemUncounted(error: any Error) async throws {
+        let item = pending(attemptCount: 4)
+        let inbox = MockShareInboxStore(items: [item])
+        let service = MockWishlistService()
+        service.addWishlistItemError = error
+
+        let report = await makeProcessor(inbox: inbox, service: service).drain()
+
+        #expect(await inbox.updated.isEmpty)
+        #expect(await inbox.removedIds.isEmpty)
+        #expect(report.isEmpty)
+    }
+
+    @Test func transientImageUploadTransportFailureKeepsItemUncounted() async throws {
+        let item = pending(attemptCount: 4)
+        let inbox = MockShareInboxStore(items: [item], images: [item.id: try jpegData()])
+        let service = MockWishlistService()
+        service.uploadResult = .failure(.transport("The network connection was lost."))
+
+        let report = await makeProcessor(inbox: inbox, service: service).drain()
+
+        #expect(service.addedItems.isEmpty)
+        #expect(await inbox.updated.isEmpty)
+        #expect(await inbox.removedIds.isEmpty)
+        #expect(report.isEmpty)
+    }
+
+    /// A signed-out or expired session says nothing about the item: it waits for the next sign-in.
+    @Test(arguments: [
+        WishieError.sessionExpired,
+        .unauthorized(nil),
+        .unauthorized(.server(statusCode: 401, message: "Unauthorized")),
+        .server(statusCode: 401, message: "Unauthorized")
+    ])
+    func expiredSessionKeepsItemsUncountedAndStopsDrain(error: WishieError) async throws {
+        let first = pending(url: Self.url, createdAt: Date(timeIntervalSince1970: 1), attemptCount: 4)
+        let second = pending(url: Self.otherURL, createdAt: Date(timeIntervalSince1970: 2))
+        let inbox = MockShareInboxStore(items: [first, second])
+        let service = MockWishlistService()
+        service.addWishlistItemResult = .failure(error)
+
+        let report = await makeProcessor(inbox: inbox, service: service).drain()
+
+        #expect(service.addedItems.map(\.id) == [first.id])
+        #expect(await inbox.updated.isEmpty)
+        #expect(await inbox.removedIds.isEmpty)
+        #expect(report.isEmpty)
+    }
+
+    @Test func expiredSessionOnListFetchStopsDrain() async throws {
+        let first = pending(url: Self.url, list: "w1", createdAt: Date(timeIntervalSince1970: 1))
+        let second = pending(url: Self.otherURL, list: "w2", createdAt: Date(timeIntervalSince1970: 2))
+        let inbox = MockShareInboxStore(items: [first, second])
+        let service = MockWishlistService()
+        service.getWishlistResult = .failure(.sessionExpired)
+
+        let report = await makeProcessor(inbox: inbox, service: service).drain()
+
+        #expect(service.getWishlistCallCount == 1)
+        #expect(await inbox.updated.isEmpty)
+        #expect(await inbox.removedIds.isEmpty)
+        #expect(report.isEmpty)
+    }
+
+    /// A WKWebView can hang once the app is in the background, so a background drain uses LinkPresentation only.
+    @Test(arguments: [true, false])
+    func webViewFallbackFollowsTheAppState(isActive: Bool) async throws {
+        let inbox = MockShareInboxStore(items: [pending()])
+        let metadata = MockProductMetadataService()
+        metadata.results[Self.url] = .success(MockProductMetadataService.metadata(for: Self.url))
+
+        _ = await makeProcessor(inbox: inbox, metadata: metadata, allowsWebViewFallback: isActive).drain()
+
+        #expect(metadata.webViewFallbackFlags == [isActive])
     }
 
     @Test func fifthTransientFailureIsPermanent() async throws {

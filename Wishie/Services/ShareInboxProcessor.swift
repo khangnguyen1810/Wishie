@@ -50,13 +50,20 @@ actor ShareInboxProcessor {
     private enum Disposition {
         case done(wasDuplicate: Bool)
         case permanent(reason: String)
-        case transient
+        /// `countsAsAttempt` is true only when the server answered. A request that never got there
+        /// (offline, timeout, a background run whose time ran out) says nothing about the item, so it
+        /// can't count towards `maxAttempts` or an offline week would silently delete the user's shares.
+        case transient(countsAsAttempt: Bool)
+        /// The session is gone or expired: every later request would fail the same way, and the item
+        /// must wait for the next sign-in rather than spend an attempt.
+        case sessionLost
     }
 
     private let inbox: any ShareInboxStoring
     private let service: any WishlistServiceProtocol
     private let metadataService: any ProductMetadataServiceProtocol
     private let currentUserId: @Sendable () async -> String?
+    private let allowsWebViewFallback: @Sendable () async -> Bool
     private let stash: any ShareReportStashing
     private var running: Task<ShareDrainReport, Never>?
 
@@ -65,13 +72,20 @@ actor ShareInboxProcessor {
         service: any WishlistServiceProtocol,
         metadata: any ProductMetadataServiceProtocol,
         stash: any ShareReportStashing = FileShareReportStash.shared,
+        allowsWebViewFallback: @escaping @Sendable () async -> Bool = { await ShareInboxProcessor.isAppActive() },
         currentUserId: @escaping @Sendable () async -> String?
     ) {
         self.inbox = inbox
         self.service = service
         self.metadataService = metadata
         self.stash = stash
+        self.allowsWebViewFallback = allowsWebViewFallback
         self.currentUserId = currentUserId
+    }
+
+    /// Checked per item, so a foreground drain that outlives the app going to the background stops using the WebView too.
+    private static func isAppActive() async -> Bool {
+        await MainActor.run { UIApplication.shared.applicationState == .active }
     }
 
     /// Single flight: a call made while a drain is running waits for that drain and gets its report,
@@ -101,7 +115,7 @@ actor ShareInboxProcessor {
             .sorted { $0.createdAt < $1.createdAt }
 
         var report = ShareDrainReport()
-        var linksByList: [String: Result<Set<String>, WishieError>] = [:]
+        var linksByList: [String: Result<Set<String>, any Error>] = [:]
         drainLoop: for item in items {
             // The drain outlives sign-out: never send account A's items with account B's token.
             guard await currentUserId() == userId else { break }
@@ -134,12 +148,13 @@ actor ShareInboxProcessor {
     }
 
     /// Normalised links already in the list, so a product shared twice isn't added twice.
-    private func existingLinks(in wishlistId: String) async -> Result<Set<String>, WishieError> {
-        let result: Result<WishlistModel, WishieError>
+    /// Keeps the raw error: a cancellation or `URLError` must stay recognisable for `disposition(for:item:)`.
+    private func existingLinks(in wishlistId: String) async -> Result<Set<String>, any Error> {
+        let result: Result<WishlistModel, any Error>
         do {
-            result = try await service.getWishlist(by: wishlistId)
+            result = try await service.getWishlist(by: wishlistId).mapError { $0 as any Error }
         } catch {
-            result = .failure(WishieError(error))
+            result = .failure(error)
         }
         return result.map { Set($0.items.compactMap { Self.linkKey($0.itemLink) }) }
     }
@@ -147,7 +162,9 @@ actor ShareInboxProcessor {
     /// Returns `nil`, without uploading, when the signed-in account changed during the metadata fetch.
     private func add(_ item: PendingShareItem, as userId: String) async -> Disposition? {
         // Metadata is best effort: the item still goes in with what the extension captured.
-        let metadata = try? await metadataService.fetchMetadata(from: item.url)
+        let metadata = try? await metadataService.fetchMetadata(
+            from: item.url, allowsWebViewFallback: await allowsWebViewFallback()
+        )
         // The WebView fallback can take seconds, long enough to sign out and in as someone else.
         guard await currentUserId() == userId else { return nil }
         do {
@@ -168,7 +185,7 @@ actor ShareInboxProcessor {
                 return Self.disposition(for: error, item: item)
             }
         } catch {
-            return Self.disposition(for: WishieError(error), item: item)
+            return Self.disposition(for: error, item: item)
         }
     }
 
@@ -186,13 +203,14 @@ actor ShareInboxProcessor {
             return try await service.upload(wishlistId: item.wishlistId, image: image)
         } catch {
             let wishieError = WishieError(error)
-            guard Self.isRejectedUpload(wishieError) else { throw wishieError }
+            // The raw error, so a cancellation or `URLError` still reads as "never reached the server".
+            guard Self.isRejectedUpload(wishieError) else { throw error }
             Self.logger.error("Image upload rejected for shared item \(item.id, privacy: .public): \(wishieError.localizedDescription, privacy: .private)")
             return metadata?.imageUrl
         }
     }
 
-    /// Returns `false` when draining should stop (a transient failure: most likely offline).
+    /// Returns `false` when draining should stop (offline, server trouble or no session: the next items would fail too).
     private func settle(_ item: PendingShareItem, _ disposition: Disposition, into report: inout ShareDrainReport) async -> Bool {
         switch disposition {
         case .done(let wasDuplicate):
@@ -204,12 +222,14 @@ actor ShareInboxProcessor {
             await inbox.remove(id: item.id)
             report.failed.append(failedItem(item, reason: reason))
             return true
-        case .transient where item.attemptCount + 1 >= Self.maxAttempts:
+        case .sessionLost, .transient(countsAsAttempt: false):
+            return false
+        case .transient(countsAsAttempt: true) where item.attemptCount + 1 >= Self.maxAttempts:
             Self.logger.error("Dropping shared item \(item.id, privacy: .public) after \(Self.maxAttempts) attempts")
             await inbox.remove(id: item.id)
             report.failed.append(failedItem(item, reason: "Couldn't reach Wishie. Try adding it again."))
             return false
-        case .transient:
+        case .transient(countsAsAttempt: true):
             var retry = item
             retry.attemptCount += 1
             await inbox.update(retry)
@@ -223,8 +243,12 @@ actor ShareInboxProcessor {
         return FailedItem(name: name, wishlistName: item.wishlistName, reason: reason)
     }
 
-    private static func disposition(for error: WishieError, item: PendingShareItem) -> Disposition {
-        switch error {
+    private static func disposition(for error: any Error, item: PendingShareItem) -> Disposition {
+        // Never reached the server: the background time ran out, or the device is offline.
+        if error is CancellationError || error is URLError {
+            return .transient(countsAsAttempt: false)
+        }
+        switch WishieError(error) {
         case .server(statusCode: 409, _, _, _):
             // wishie-server answers 409 when an item with this client id already exists.
             return .done(wasDuplicate: true)
@@ -234,8 +258,13 @@ actor ShareInboxProcessor {
             return .permanent(reason: "You can no longer add to \(item.wishlistName).")
         case .server(statusCode: 400, let message, _, _), .server(statusCode: 422, let message, _, _):
             return .permanent(reason: message)
-        default:
-            return .transient
+        case .server(statusCode: 401, _, _, _), .unauthorized, .sessionExpired:
+            return .sessionLost
+        case .transport:
+            // `APIClient`/`APIService` wrap every URLSession failure (offline, timeout, connection lost) as transport.
+            return .transient(countsAsAttempt: false)
+        case .server, .invalidResponse, .unknown:
+            return .transient(countsAsAttempt: true)
         }
     }
 

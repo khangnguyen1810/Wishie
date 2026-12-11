@@ -102,6 +102,28 @@ struct ProductMetadataServiceTests {
         }
     }
 
+    @Test func withoutWebViewFallbackReturnsLinkPresentationResultWithoutImage() async throws {
+        let lp = StubExtractor(result: .success(metadata(title: "No image")))
+        let web = StubExtractor(result: .success(metadata(title: "Scraped", imageUrl: "https://img/1.jpg")))
+        let service = makeService(linkPresentation: lp, webView: web)
+
+        let result = try await service.fetchMetadata(from: "https://example.com/p", allowsWebViewFallback: false)
+
+        #expect(result.title == "No image")
+        #expect(web.callCount == 0)
+    }
+
+    @Test func withoutWebViewFallbackThrowsTheLinkPresentationError() async {
+        let lp = StubExtractor(result: .failure(LinkPresentationMetadataError.noUsableTitle))
+        let web = StubExtractor(result: .success(metadata(title: "Scraped", imageUrl: "https://img/1.jpg")))
+        let service = makeService(linkPresentation: lp, webView: web)
+
+        await #expect(throws: LinkPresentationMetadataError.self) {
+            try await service.fetchMetadata(from: "https://example.com/p", allowsWebViewFallback: false)
+        }
+        #expect(web.callCount == 0)
+    }
+
     @Test func buildsAFreshExtractorForEveryExtraction() async {
         let lp = StubExtractor(result: .success(metadata(title: "Fast", localImage: anImage)))
         var built = 0

@@ -185,7 +185,8 @@ New `ShareInboxProcessor` (actor, in `Wishie/Services/`, injected into the app l
 **Per item, in `createdAt` order**
 1. `userId` ≠ current session user → leave it (it belongs to another account; see logout below).
 2. Fetch metadata with `ProductMetadataService` (LinkPresentation, then WebView, which the extension
-   couldn't run). Merge: the user's edited `name` wins if non-empty, else metadata title, else the URL
+   couldn't run). The WebView fallback runs only while the app is active: in the background a WKWebView
+   is slow or hangs, so a background drain uses LinkPresentation only. Merge: the user's edited `name` wins if non-empty, else metadata title, else the URL
    host. Price and description from metadata. Image: the inbox JPEG if present, else metadata
    `localImage`, else metadata `imageUrl`. Metadata failure is **not** an error: add with what we have.
 3. **Duplicate check**: `getDetailWishlist` once per wishlist per drain (cached for the drain); if an
@@ -200,8 +201,15 @@ New `ShareInboxProcessor` (actor, in `Wishie/Services/`, injected into the app l
    - Success / duplicate → delete JSON + image.
    - **Permanent** failure (404 list gone, 403 no longer owner, 400 validation) → delete, record for
      the result message.
-   - **Transient** failure (offline, timeout, 5xx, 401 after the interceptor's retry) → keep, increment
-     `attemptCount`, stop draining (likely offline). After **5** attempts treat as permanent.
+   - **No session** (401 after the interceptor's retry, session expired) → keep, stop draining, no
+     attempt counted: the item waits for the next sign-in.
+   - **Never reached the server** (offline, timeout, connection lost, a background run whose time ran
+     out, cancellation) → keep, stop draining, no attempt counted. These say nothing about the item,
+     and counting them would silently delete shares after a few offline launches.
+   - **Server answered with a retryable error** (5xx, 408, 429, unreadable response) → keep, increment
+     `attemptCount`, stop draining. After **5** such attempts treat as permanent. Counting only server
+     answers (rather than dropping items by age) keeps a queue head the server keeps rejecting from
+     blocking the inbox for days, and never deletes items just because the app wasn't opened online.
 
 **Telling the user** (foreground drains only; background drains stay silent and report next time):
 - Success: a toast on the current screen, "Added 2 items to Birthday Bash" (or "…to 2 lists"), with a
@@ -226,7 +234,8 @@ Swift Testing, `WishieTests/`, no network:
   ordering, unknown version skipped, cap of 20.
 - `ShareInboxProcessorTests` with `MockWishlistService` + `MockProductMetadataService`: success deletes;
   user-edited name wins; metadata failure still adds; duplicate link is skipped; 404 → removed and
-  reported; offline → kept with `attemptCount + 1` and drain stops; 5th failure → permanent; other
+  reported; offline / cancelled / no session → kept with no attempt counted and drain stops; 5th
+  server failure → permanent; background drain skips the WebView fallback; other
   account's item untouched; concurrent `drain()` calls upload once.
 - Extension UI: manual test in Simulator (Safari → share a product page → pick list → Add → open Wishie →
   toast + item in list). Screenshots in the PR.

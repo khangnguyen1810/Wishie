@@ -115,8 +115,10 @@ struct PendingShareItem: Codable, Sendable, Equatable, Identifiable {
   never sees an item whose image is still being written.
 - Encoder / decoder: `WidgetStorage.makeEncoder()` / `makeDecoder()` (ISO-8601 dates).
 - Unknown `version` → the app leaves the file alone (a newer extension wrote it), logs it with `Logger`.
-- Cap: if the inbox already has **20** items, the extension refuses with "Open Wishie to finish adding
-  your saved items first." Keeps the folder bounded if the app is never opened.
+- Cap: if the inbox already has **20** items **of the account sharing** (the `userId` from
+  `widget/account.json`), the extension refuses with "Open Wishie to finish adding your saved items
+  first." Keeps the folder bounded if the app is never opened. Items another account left behind, and
+  unreadable files, don't count: they are never sent for this account, so they must not block it.
 
 ### 3. The extension sheet
 
@@ -203,7 +205,8 @@ New `ShareInboxProcessor` (actor, in `Wishie/Services/`, injected into the app l
      the result message.
    - **No session** (401 after the interceptor's retry, session expired, or a `CancellationError`
      from a token refresh that a sign-out overtook) → keep, stop draining, no attempt counted, however
-     old the item is: it waits for its account's next sign-in.
+     old the item is: it waits for its account's next sign-in (or is deleted when a different account
+     signs in, see logout below).
    - **Never reached the server** (offline, timeout, connection lost, a request cut off while the app
      was suspended) → keep, stop draining, no attempt counted. These say nothing about the item, and
      counting them would silently delete shares after a few offline launches. (A background run whose
@@ -239,13 +242,30 @@ leave. *(Claude's call, see list below.)* A session that **expires** (refresh to
 item carries its `userId`, and the processor only sends an item with that same account's token, so
 another account signing in can't pick it up.
 
+When a **different** account then signs in, its items are deleted: they could never be sent, never
+expire (the 7-day check only runs on items the drain tries), and would leave another person's links and
+names on the device. `SessionStore.save` (every sign-in path, email / sign-up / Google, and every token
+refresh) queues `ShareInboxStoring.removeItems(notOwnedBy:)` for the saved account only when its `userId`
+differs from the previous session's (none after a logout or expiry) and isn't empty, so a token refresh
+never touches the queue; the **same** account signing back in finds nothing to delete and its items are sent. App launch with a cached session calls
+`SessionStore.removeOtherAccountsShares()`, which catches up on a cleanup that a login started but the
+app never finished. The cleanup runs on the same ordered queue as the logout wipe and the widget
+account marker, so a logout and the next login can't overtake each other. A drain running for the old
+account is safe: it checks the signed-in account before every item, and `update` / `remove` do nothing
+for an item that is already gone. Every item has a `userId` (the extension refuses to save without an
+account marker); a file without one doesn't decode and is left alone, like any unreadable file.
+
 ### 6. Testing
 
 Swift Testing, `WishieTests/`, no network:
 - `ShareURLNormalizerTests`: tracking params stripped, product params kept, non-http rejected, URL
   found inside shared text.
 - `ShareInboxStoreTests` (temp directory, not the real App Group): write / list / delete, JSON-last
-  ordering, unknown version skipped, cap of 20.
+  ordering, unknown version skipped, cap of 20 per account (another account's items don't count),
+  `removeItems(notOwnedBy:)` deletes other accounts' JSON and images.
+- `SessionStoreTests` / `ShareInboxAccountSwitchTests`: after the session expires, a different account
+  signing in deletes the old account's items; the same account signing back in keeps them and the drain
+  sends them; a cached-session launch catches up on the cleanup; signed out, nothing is deleted.
 - `ShareInboxProcessorTests` with `MockWishlistService` + `MockProductMetadataService`: success deletes;
   user-edited name wins; metadata failure still adds; duplicate link is skipped; 404 → removed and
   reported; offline / no session → kept with no attempt counted and drain stops; a server failure moves
@@ -269,9 +289,10 @@ Swift Testing, `WishieTests/`, no network:
 1. Only **own** lists in the picker (members can't add items today).
 2. The picker reads the **widget snapshot**, so a list created a second ago may be missing until Home
    has loaded once. Accepted; no extra file.
-3. Pending items are **deleted on an explicit logout**, kept when the session expires.
+3. Pending items are **deleted on an explicit logout**, kept when the session expires, and deleted
+   when a different account signs in after that.
 4. Preselected list = **last list used** in the extension, else next upcoming.
-5. Inbox cap **20**, give up after **5** server failures or **7 days** without getting through.
+5. Inbox cap **20** per account, give up after **5** server failures or **7 days** without getting through.
 6. Success feedback as a **toast** in the app; background drains report on next foreground.
 7. User can add **before the preview loads**; the app fills in the rest.
 

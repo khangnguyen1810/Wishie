@@ -12,6 +12,7 @@ actor MockShareInboxStore: ShareInboxStoring {
     private(set) var images: [String: Data] = [:]
     private(set) var removedIds: [String] = []
     private(set) var updated: [PendingShareItem] = []
+    private(set) var removeItemsCalls: [String] = []
 
     init(items: [PendingShareItem] = [], images: [String: Data] = [:]) {
         self.items = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
@@ -45,6 +46,13 @@ actor MockShareInboxStore: ShareInboxStoring {
     func removeAll() {
         items.removeAll()
         images.removeAll()
+    }
+
+    func removeItems(notOwnedBy userId: String) {
+        removeItemsCalls.append(userId)
+        for item in items.values where item.userId != userId {
+            remove(id: item.id)
+        }
     }
 
     /// The store is cleared from a queued task; poll briefly instead of sleeping a fixed time.

@@ -18,11 +18,15 @@ struct ShareInboxStoreTests {
         try? FileManager.default.removeItem(at: root.deletingLastPathComponent().deletingLastPathComponent())
     }
 
-    private func makeItem(id: String = UUID().uuidString, createdAt: Date = Date(timeIntervalSince1970: 1_000)) -> PendingShareItem {
+    private func makeItem(
+        id: String = UUID().uuidString,
+        userId: String = "user-1",
+        createdAt: Date = Date(timeIntervalSince1970: 1_000)
+    ) -> PendingShareItem {
         PendingShareItem(
             version: PendingShareItem.currentVersion,
             id: id,
-            userId: "user-1",
+            userId: userId,
             wishlistId: "list-1",
             wishlistName: "Birthday",
             url: "https://example.com/p",
@@ -130,6 +134,62 @@ struct ShareInboxStoreTests {
             try await store.add(makeItem(), imageJPEG: nil)
         }
         #expect(await store.pendingItems().count == ShareInboxStore.maxItems)
+    }
+
+    /// Another account's leftovers (kept after its session expired) must not use up this account's room.
+    @Test func capCountsOnlyTheAddingAccountsItems() async throws {
+        let root = makeRoot()
+        defer { cleanUp(root) }
+        let store = ShareInboxStore(root: root)
+        for _ in 0..<ShareInboxStore.maxItems {
+            try await store.add(makeItem(userId: "user-old"), imageJPEG: nil)
+        }
+
+        try await store.add(makeItem(userId: "user-1"), imageJPEG: nil)
+
+        #expect(await store.pendingItems().filter { $0.userId == "user-1" }.count == 1)
+    }
+
+    @Test func capStillRejectsTheAddingAccountsTwentyFirstAmongOtherAccountsItems() async throws {
+        let root = makeRoot()
+        defer { cleanUp(root) }
+        let store = ShareInboxStore(root: root)
+        try await store.add(makeItem(userId: "user-old"), imageJPEG: nil)
+        for _ in 0..<ShareInboxStore.maxItems {
+            try await store.add(makeItem(userId: "user-1"), imageJPEG: nil)
+        }
+
+        await #expect(throws: ShareInboxError.full) {
+            try await store.add(makeItem(userId: "user-1"), imageJPEG: nil)
+        }
+    }
+
+    @Test func removeItemsNotOwnedByDeletesOtherAccountsJSONAndImages() async throws {
+        let root = makeRoot()
+        defer { cleanUp(root) }
+        let store = ShareInboxStore(root: root)
+        let mine = makeItem(id: "mine", userId: "user-1")
+        let theirs = makeItem(id: "theirs", userId: "user-old")
+        try await store.add(mine, imageJPEG: Data([1]))
+        try await store.add(theirs, imageJPEG: Data([2]))
+        try Data("not json".utf8).write(to: root.appendingPathComponent("junk.json"))
+
+        await store.removeItems(notOwnedBy: "user-1")
+
+        #expect(await store.pendingItems().map(\.id) == ["mine"])
+        // Unreadable files are left alone, as everywhere else in the store.
+        #expect(Set(fileNames(in: root)) == ["mine.json", "mine.jpg", "junk.json"])
+    }
+
+    @Test func removeItemsNotOwnedByDeletesAnotherAccountsNewerVersionItem() async throws {
+        let root = makeRoot()
+        defer { cleanUp(root) }
+        let file = try writeRawItem(version: PendingShareItem.currentVersion + 1, to: root)
+        let store = ShareInboxStore(root: root)
+
+        await store.removeItems(notOwnedBy: "user-1")
+
+        #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 
     @Test func updatePersistsAttemptCount() async throws {

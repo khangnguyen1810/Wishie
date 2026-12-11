@@ -64,8 +64,9 @@ actor ShareInboxProcessor {
         case transient(countsAsAttempt: Bool)
         /// The session expired or was signed out mid-drain: every later request would fail the same
         /// way, and the item waits, uncounted and however old, for its account to sign in again.
-        /// Pending items survive an expired session (only an explicit sign-out deletes them, see
-        /// `SessionStore.signOut()`) and are only ever sent with their own account's token.
+        /// Pending items survive an expired session (an explicit sign-out deletes them, see
+        /// `SessionStore.signOut()`, and so does a different account signing in, see `SessionStore.save`)
+        /// and are only ever sent with their own account's token.
         case sessionLost
     }
 
@@ -122,7 +123,7 @@ actor ShareInboxProcessor {
 
     private func drainOnce() async -> ShareDrainReport {
         guard let userId = await currentUserId() else { return ShareDrainReport() }
-        // Items from another account stay put: that account drains them after signing back in.
+        // Never another account's items: `SessionStore` deletes them when this account signs in.
         let items = await inbox.pendingItems()
             .filter { $0.userId == userId }
             .sorted { $0.createdAt < $1.createdAt }
@@ -365,4 +366,5 @@ private struct UnavailableShareInbox: ShareInboxStoring {
     func remove(id: String) async {}
     func imageData(for item: PendingShareItem) async -> Data? { nil }
     func removeAll() async {}
+    func removeItems(notOwnedBy userId: String) async {}
 }

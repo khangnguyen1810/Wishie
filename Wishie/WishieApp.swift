@@ -29,6 +29,7 @@ struct WishieApp: App {
         WidgetBackgroundRefresh.register()
         let storedSession = SessionStore.shared.storedSession()
         Task { await WidgetBackgroundRefresh.syncAccountMarker(session: storedSession, writer: WidgetSnapshotStore.shared) }
+        Task { await SessionStore.shared.removeOtherAccountsShares() }
         let auth = AuthViewModel()
         _authViewModel = StateObject(wrappedValue: auth)
         _coordinator = StateObject(wrappedValue: RootNavigationCoordinator(authViewModel: auth))

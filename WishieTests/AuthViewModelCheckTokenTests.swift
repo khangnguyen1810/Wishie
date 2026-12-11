@@ -88,9 +88,7 @@ extension UserDefaultsSharingTests {
 
             _ = AuthViewModel(authService: mockService, sessionStore: sessionStore, profileCache: makeProfileCache())
             await writer.waitUntil(timeout: .seconds(5)) { $0.clearAllCount > 0 }
-            // Widget and inbox work is chained: once a later save's setAccount ran, any wipe queued by the clear has too.
-            await sessionStore.save(sampleSession(userId: "u2"))
-            await writer.waitUntil { $0.accountUserIds.count == 2 }
+            await sessionStore.waitForQueuedWork()
 
             #expect(await writer.clearAllCount == 1)
             #expect(await inbox.pendingItems() == [pending])

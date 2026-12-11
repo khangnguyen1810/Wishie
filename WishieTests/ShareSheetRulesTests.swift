@@ -12,30 +12,51 @@ struct ShareSheetRulesTests {
 
     // MARK: - Link
 
+    private static let shopeeText = "Cơ hội sở hữu (SẴN) Đèn ngủ DONUT bánh rán decor để bàn, treo tường thủy tinh Cảm Ứng 3 màu Sạc pin đế Gỗ 148 với giá chỉ 452.000₫! Mua ngay trên Shopee! https://vn.shp.ee/uFPhvmUR"
+
     @Test func attachedURLWinsOverText() {
         let url = ShareSheetRules.link(
-            attachedURL: URL(string: "https://tiki.vn/p/1.html?utm_source=x"),
-            sharedText: "See https://shopee.vn/other"
+            attachedURLs: [URL(string: "https://tiki.vn/p/1.html?utm_source=x")!],
+            sharedTexts: ["See https://shopee.vn/other"]
         )
         #expect(url?.absoluteString == "https://tiki.vn/p/1.html")
     }
 
     @Test func textIsUsedWhenNoAttachedURL() {
-        let url = ShareSheetRules.link(attachedURL: nil, sharedText: "Giảm 50% https://s.shopee.vn/abc123 mua ngay")
+        let url = ShareSheetRules.link(attachedURLs: [], sharedTexts: ["Giảm 50% https://s.shopee.vn/abc123 mua ngay"])
         #expect(url?.absoluteString == "https://s.shopee.vn/abc123")
     }
 
     @Test func nonWebAttachedURLFallsBackToText() {
         let url = ShareSheetRules.link(
-            attachedURL: URL(string: "file:///tmp/a.txt"),
-            sharedText: "https://a.com/x"
+            attachedURLs: [URL(string: "file:///tmp/a.txt")!],
+            sharedTexts: ["https://a.com/x"]
         )
         #expect(url?.absoluteString == "https://a.com/x")
     }
 
+    @Test func shopeeShareTextFindsShortLink() {
+        let url = ShareSheetRules.link(attachedURLs: [], sharedTexts: [Self.shopeeText])
+        #expect(url?.absoluteString == "https://vn.shp.ee/uFPhvmUR")
+    }
+
+    /// Apps such as Shopee can hand the whole message over as a "URL" attachment: it isn't a web
+    /// URL, but the link inside its text still is.
+    @Test func linkInsideNonWebAttachedURLIsFound() throws {
+        let encoded = try #require(Self.shopeeText.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed))
+        let wholeMessage = try #require(URL(string: encoded))
+        let url = ShareSheetRules.link(attachedURLs: [wholeMessage], sharedTexts: [])
+        #expect(url?.absoluteString == "https://vn.shp.ee/uFPhvmUR")
+    }
+
+    @Test func laterTextIsUsedWhenEarlierHasNoLink() {
+        let url = ShareSheetRules.link(attachedURLs: [], sharedTexts: ["Đèn ngủ DONUT", Self.shopeeText])
+        #expect(url?.absoluteString == "https://vn.shp.ee/uFPhvmUR")
+    }
+
     @Test func noLinkAnywhereIsNil() {
-        #expect(ShareSheetRules.link(attachedURL: nil, sharedText: "no link here") == nil)
-        #expect(ShareSheetRules.link(attachedURL: nil, sharedText: nil) == nil)
+        #expect(ShareSheetRules.link(attachedURLs: [], sharedTexts: ["no link here"]) == nil)
+        #expect(ShareSheetRules.link(attachedURLs: [], sharedTexts: []) == nil)
     }
 
     // MARK: - Messages

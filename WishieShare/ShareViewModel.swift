@@ -104,12 +104,14 @@ final class ShareViewModel: ObservableObject {
 
     func load(items: [NSExtensionItem]) async {
         let providers = items.flatMap { $0.attachments ?? [] }
-        let attachedURL = await Self.firstAttachedURL(in: providers)
-        let sharedText = attachedURL == nil ? await Self.firstSharedText(in: providers) : nil
+        let attachedURLs = await Self.attachedURLs(in: providers)
+        // Item texts go last: the post body attachments are what the app meant to share.
+        let itemTexts = items.flatMap { [$0.attributedContentText?.string, $0.attributedTitle?.string] }.compactMap { $0 }
+        let sharedTexts = await Self.sharedTexts(in: providers) + itemTexts
         // The sheet may have been dismissed while the providers loaded.
         guard !Task.isCancelled, !hasFinished else { return }
 
-        guard let url = ShareSheetRules.link(attachedURL: attachedURL, sharedText: sharedText) else {
+        guard let url = ShareSheetRules.link(attachedURLs: attachedURLs, sharedTexts: sharedTexts) else {
             phase = .error(ShareSheetCopy.noLink)
             return
         }
@@ -226,21 +228,45 @@ final class ShareViewModel: ObservableObject {
 
     // MARK: - Item providers
 
-    /// First web link among the URL attachments; a file URL in an earlier provider doesn't hide it.
-    private static func firstAttachedURL(in providers: [NSItemProvider]) async -> URL? {
+    /// Every URL attachment, web or not: `ShareSheetRules.link` picks the web one, and searches the
+    /// others' text (Shopee shares its whole message as a URL).
+    private static func attachedURLs(in providers: [NSItemProvider]) async -> [URL] {
+        var urls: [URL] = []
         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-            guard let loaded = try? await loadObject(URL.self, from: provider),
-                  let url = ShareURLNormalizer.normalize(loaded) else { continue }
-            return url
+            if let url = try? await loadObject(URL.self, from: provider) { urls.append(url) }
         }
-        return nil
+        return urls
     }
 
-    private static func firstSharedText(in providers: [NSItemProvider]) async -> String? {
-        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
-            if let text = try? await loadObject(String.self, from: provider) { return text }
+    /// Text from any `public.text` attachment, not just plain text: activation accepts all of them.
+    private static func sharedTexts(in providers: [NSItemProvider]) async -> [String] {
+        var texts: [String] = []
+        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.text.identifier) {
+            if provider.canLoadObject(ofClass: String.self), let text = try? await loadObject(String.self, from: provider) {
+                texts.append(text)
+            } else if let text = await loadTextItem(from: provider) {
+                texts.append(text)
+            }
         }
-        return nil
+        return texts
+    }
+
+    /// Fallback for text types `String` can't read directly (e.g. plain `public.text` registered as data).
+    private static func loadTextItem(from provider: NSItemProvider) async -> String? {
+        guard let typeId = provider.registeredTypeIdentifiers.first(where: {
+            UTType($0)?.conforms(to: .text) == true
+        }) else { return nil }
+        return await withCheckedContinuation { continuation in
+            provider.loadItem(forTypeIdentifier: typeId, options: nil) { item, _ in
+                let text: String? = switch item {
+                case let string as String: string
+                case let attributed as NSAttributedString: attributed.string
+                case let data as Data: String(data: data, encoding: .utf8)
+                default: nil
+                }
+                continuation.resume(returning: text)
+            }
+        }
     }
 
     /// Bridges `loadObject(ofClass:)`; its completion handler is called exactly once.

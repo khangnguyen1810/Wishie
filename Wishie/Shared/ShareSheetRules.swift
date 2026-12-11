@@ -22,13 +22,15 @@ enum ShareSheetCopy {
 
 /// Pure decisions behind the share sheet, kept out of the extension so WishieTests can cover them.
 enum ShareSheetRules {
-    /// A web URL attachment wins; otherwise the first link inside the shared text (shop apps share text).
-    static func link(attachedURL: URL?, sharedText: String?) -> URL? {
-        if let attachedURL, let normalized = ShareURLNormalizer.normalize(attachedURL) {
-            return normalized
+    /// A web URL attachment wins; otherwise the first link inside any shared text (shop apps share
+    /// text). A non-web "URL" attachment counts as text: some apps (Shopee) pass the whole message
+    /// as a URL, so the link is only found inside its decoded string.
+    static func link(attachedURLs: [URL], sharedTexts: [String]) -> URL? {
+        if let web = attachedURLs.lazy.compactMap(ShareURLNormalizer.normalize).first {
+            return web
         }
-        guard let sharedText else { return nil }
-        return ShareURLNormalizer.firstURL(in: sharedText)
+        let urlTexts = attachedURLs.map { $0.absoluteString.removingPercentEncoding ?? $0.absoluteString }
+        return (sharedTexts + urlTexts).lazy.compactMap(ShareURLNormalizer.firstURL(in:)).first
     }
 
     /// Copy that replaces the whole sheet, or `nil` when the user can pick a list.

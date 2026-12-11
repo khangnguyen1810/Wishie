@@ -583,6 +583,33 @@ struct SessionStoreTests {
         #expect(await inbox.pendingItems().map(\.id) == ["mine"])
     }
 
+    /// A refresh keeps the same account, so it must never touch the inbox queue.
+    @Test func refreshForSameAccount_keepsSharesAndSkipsCleanup() async throws {
+        let inbox = MockShareInboxStore(items: [pendingItem(id: "mine", userId: "u1")])
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: inbox)
+        await store.save(sampleSession(accessToken: TestJWT.expired()))
+        await store.waitForQueuedWork()
+        let callsAfterLogin = await inbox.removeItemsCalls.count
+        try await inbox.add(pendingItem(id: "theirs", userId: "u9"), imageJPEG: nil)
+
+        _ = try await store.validSession { _ in self.sampleSession(accessToken: TestJWT.valid(), refreshToken: "r2") }
+        await store.waitForQueuedWork()
+
+        #expect(await inbox.removeItemsCalls.count == callsAfterLogin)
+        #expect(await inbox.pendingItems().map(\.id).sorted() == ["mine", "theirs"])
+    }
+
+    @Test func saveWithEmptyUserId_deletesNothing() async {
+        let inbox = MockShareInboxStore(items: [pendingItem(id: "mine", userId: "u1")])
+        let store = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: inbox)
+
+        await store.save(AuthSession(accessToken: "a", refreshToken: "r", userId: "", email: "user@example.com"))
+        await store.waitForQueuedWork()
+
+        #expect(await inbox.pendingItems().map(\.id) == ["mine"])
+        #expect(await inbox.removeItemsCalls.isEmpty)
+    }
+
     /// Covers a launch with a cached session after a cleanup that never ran (app killed mid-login).
     @Test func pruneForRestoredSession_deletesOtherAccountsShares() async {
         let keychain = InMemoryKeychain()

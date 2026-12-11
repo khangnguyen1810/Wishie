@@ -64,7 +64,8 @@ actor SessionStore {
 
     /// Ordered after any earlier wipe/cleanup, so the last account to sign in decides what is kept.
     private func enqueueShareInboxCleanup(keeping userId: String) {
-        guard let inbox = shareInbox else { return }
+        // No account to keep: an empty id would match nothing and delete every pending share.
+        guard let inbox = shareInbox, !userId.isEmpty else { return }
         enqueueOrdered { await inbox.removeItems(notOwnedBy: userId) }
     }
 
@@ -111,6 +112,8 @@ actor SessionStore {
     }
 
     func save(_ session: AuthSession) {
+        // Read before overwriting: a cold launch has no cached session yet, so this falls back to the Keychain.
+        let previousUserId = current()?.userId
         keychain.save(key: accessTokenKey, value: session.accessToken)
         keychain.save(key: refreshTokenKey, value: session.refreshToken)
         keychain.save(key: userIdKey, value: session.userId)
@@ -118,9 +121,12 @@ actor SessionStore {
         cachedSession = session
         let userId = session.userId
         enqueueWidgetUpdate { await $0.setAccount(userId: userId) }
-        // Every sign-in path (email, sign-up, Google) and every refresh ends here. A refresh keeps the
-        // same account, so for it this finds nothing to delete.
-        enqueueShareInboxCleanup(keeping: userId)
+        // Every sign-in path (email, sign-up, Google) and every refresh ends here. Only a change of
+        // account cleans the inbox, so a refresh never touches it. A cleanup a killed app never ran
+        // is caught up at launch by `removeOtherAccountsShares()`.
+        if userId != previousUserId {
+            enqueueShareInboxCleanup(keeping: userId)
+        }
     }
 
     /// Forgets the session, for a session that ended without the user asking (expired, refresh token

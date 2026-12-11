@@ -181,6 +181,17 @@ struct ShareInboxStoreTests {
         #expect(Set(fileNames(in: root)) == ["mine.json", "mine.jpg", "junk.json"])
     }
 
+    @Test func removeItemsNotOwnedByDeletesAnotherAccountsNewerVersionItem() async throws {
+        let root = makeRoot()
+        defer { cleanUp(root) }
+        let file = try writeRawItem(version: PendingShareItem.currentVersion + 1, to: root)
+        let store = ShareInboxStore(root: root)
+
+        await store.removeItems(notOwnedBy: "user-1")
+
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
     @Test func updatePersistsAttemptCount() async throws {
         let root = makeRoot()
         defer { cleanUp(root) }

@@ -41,6 +41,7 @@ final class ShareViewModel: ObservableObject {
     /// Inline error after a failed Add (inbox full, disk); the sheet stays open.
     @Published private(set) var addError: String?
     @Published private(set) var isSaving = false
+    @Published private(set) var hasFinished = false
     @Published var selectedListId: String?
     /// The one downsampled preview image; the full-size LinkPresentation image is dropped right away.
     @Published var previewImage: UIImage?
@@ -88,7 +89,15 @@ final class ShareViewModel: ObservableObject {
     }
 
     var canAdd: Bool {
-        phase == .ready && selectedOption != nil && !isSaving
+        phase == .ready && selectedOption != nil && !isSaving && !hasFinished
+    }
+
+    /// Cancel is gone once a write has started: the item may already be in the inbox, so the
+    /// extension must end with `completeRequest`, never `cancelRequest`.
+    var canCancel: Bool {
+        guard !hasFinished, !isSaving else { return false }
+        if case .saved = phase { return false }
+        return true
     }
 
     // MARK: - Load
@@ -96,18 +105,20 @@ final class ShareViewModel: ObservableObject {
     func load(items: [NSExtensionItem]) async {
         let providers = items.flatMap { $0.attachments ?? [] }
         let attachedURL = await Self.firstAttachedURL(in: providers)
-        let sharedText = attachedURL.flatMap(ShareURLNormalizer.normalize) == nil
-            ? await Self.firstSharedText(in: providers)
-            : nil
+        let sharedText = attachedURL == nil ? await Self.firstSharedText(in: providers) : nil
+        // The sheet may have been dismissed while the providers loaded.
+        guard !Task.isCancelled, !hasFinished else { return }
 
         guard let url = ShareSheetRules.link(attachedURL: attachedURL, sharedText: sharedText) else {
             phase = .error(ShareSheetCopy.noLink)
             return
         }
 
+        // Read once: the same account gates the list state and owns the pending item.
+        let accountUserId = snapshotReader?.accountUserId()
         let state = ShareListState.make(
             snapshot: snapshotReader?.snapshot(),
-            accountUserId: snapshotReader?.accountUserId(),
+            accountUserId: accountUserId,
             lastUsedId: defaults?.string(forKey: Self.lastWishlistIdKey),
             now: now(),
             calendar: .current
@@ -118,7 +129,7 @@ final class ShareViewModel: ObservableObject {
         }
 
         self.url = url
-        self.accountUserId = snapshotReader?.accountUserId()
+        self.accountUserId = accountUserId
         self.options = options
         self.selectedListId = preselectedId
         self.host = ShareSheetRules.hostLabel(for: url)
@@ -194,21 +205,33 @@ final class ShareViewModel: ObservableObject {
         timeoutTask?.cancel()
         phase = .saved(ShareSheetCopy.saved(listName: list.name))
         try? await Task.sleep(for: Self.savedDisplayDuration)
-        onDone()
+        finish(with: onDone)
         return true
     }
 
+    /// No-op while saving, after saving and after the sheet has finished.
     func cancel() {
+        guard canCancel else { return }
+        finish(with: onCancel)
+    }
+
+    /// Exactly one of `onDone` / `onCancel` runs, exactly once: the extension context rejects a second finish.
+    private func finish(with completion: @MainActor () -> Void) {
+        guard !hasFinished else { return }
+        hasFinished = true
         previewTask?.cancel()
         timeoutTask?.cancel()
-        onCancel()
+        completion()
     }
 
     // MARK: - Item providers
 
+    /// First web link among the URL attachments; a file URL in an earlier provider doesn't hide it.
     private static func firstAttachedURL(in providers: [NSItemProvider]) async -> URL? {
         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-            if let url = try? await loadObject(URL.self, from: provider) { return url }
+            guard let loaded = try? await loadObject(URL.self, from: provider),
+                  let url = ShareURLNormalizer.normalize(loaded) else { continue }
+            return url
         }
         return nil
     }

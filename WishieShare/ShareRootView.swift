@@ -11,7 +11,7 @@ struct ShareRootView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ShareHeader(onCancel: model.cancel)
+            ShareHeader(isCancelEnabled: model.canCancel, onCancel: model.cancel)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -45,6 +45,8 @@ struct ShareRootView: View {
 // MARK: - Header
 
 private struct ShareHeader: View {
+    /// Off while saving and after saving: the item may already be written, so the sheet must not cancel.
+    let isCancelEnabled: Bool
     let onCancel: () -> Void
 
     var body: some View {
@@ -59,6 +61,8 @@ private struct ShareHeader: View {
                     .foregroundStyle(Color.obInk)
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
+                    .disabled(!isCancelEnabled)
+                    .opacity(isCancelEnabled ? 1 : 0.4)
                     .accessibilityLabel("Cancel")
                 Spacer()
             }

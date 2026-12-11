@@ -10,6 +10,7 @@ import SwiftUI
 struct MainView: View {
     @EnvironmentObject var rootNavigationCoordinator: RootNavigationCoordinator
     @EnvironmentObject var authViewModel: AuthViewModel
+    @EnvironmentObject var shareDrainPresenter: ShareDrainPresenter
     @State private var currentAnimation: Animation = RootNavigationAnimations.welcomeToAuth
 
     var body: some View {
@@ -35,5 +36,21 @@ struct MainView: View {
         .onChange(of: rootNavigationCoordinator.appState) { oldState, newState in
             currentAnimation = RootNavigationAnimations.animationFor(transition: (from: oldState, to: newState))
         }
+        .wishieToast($shareDrainPresenter.toast) { toast in
+            guard let wishlistId = toast.wishlistId else { return }
+            rootNavigationCoordinator.open(.wishlist(id: wishlistId))
+        }
+        .showDialogIfNeeded(
+            isShowingShareFailure,
+            title: "Some items weren't added",
+            message: shareDrainPresenter.failureText
+        )
+    }
+
+    private var isShowingShareFailure: Binding<Bool> {
+        Binding(
+            get: { shareDrainPresenter.failureText != nil },
+            set: { if !$0 { shareDrainPresenter.failureText = nil } }
+        )
     }
 }

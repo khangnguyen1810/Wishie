@@ -16,6 +16,7 @@ enum SheetType: String, Identifiable {
 struct HomeView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @EnvironmentObject private var coordinator: RootNavigationCoordinator
+    @EnvironmentObject private var shareDrainPresenter: ShareDrainPresenter
     @StateObject var homeViewModel: HomeViewModel = HomeViewModel()
     @State private var isShowError = false
     @State private var isShowLoading = false
@@ -167,6 +168,9 @@ struct HomeView: View {
             }
             .onChange(of: coordinator.pendingLink) { _, _ in
                 applyPendingLink()
+            }
+            .onChange(of: shareDrainPresenter.itemsAddedCount) { _, _ in
+                Task { await homeViewModel.getListWishlist(showLoading: false) }
             }
             .task {
                 // Cold launch: the link may have been set before this view started observing.

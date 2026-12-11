@@ -13,7 +13,7 @@ struct RootNavigationCoordinatorDeepLinkTests {
         defaults.set("u1", forKey: "userid")
         let auth = AuthViewModel(
             authService: MockAuthenticateService(),
-            sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil),
+            sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: nil),
             profileCache: UserProfileCache(defaults: defaults)
         )
         let coordinator = RootNavigationCoordinator(authViewModel: auth, defaults: defaults, notificationCenter: NotificationCenter())

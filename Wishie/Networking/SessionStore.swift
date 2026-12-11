@@ -32,24 +32,39 @@ actor SessionStore {
 
     /// Tells the widget which account is signed in and wipes its data on sign-out. Nil in tests.
     private let widgetAccount: (any WidgetSnapshotWriting)?
-    /// Widget calls are chained so a `clearAll` fired by a logout can't overtake (or be overtaken by)
-    /// the `setAccount` of the next login. `save`/`clear` stay synchronous for their callers.
+    /// Pending "Add to Wishie" shares belong to the signed-in account, so they are deleted when the
+    /// session ends. Nil in tests.
+    private let shareInbox: (any ShareInboxStoring)?
+    /// Widget and inbox calls are chained so a `clearAll`/`removeAll` fired by a logout can't overtake
+    /// (or be overtaken by) the `setAccount` of the next login. `save`/`clear` stay synchronous for
+    /// their callers.
     private var widgetTask: Task<Void, Never>?
 
     init(
         keychain: KeychainStoring = KeychainManager.shared,
-        widgetAccount: (any WidgetSnapshotWriting)? = WidgetSnapshotStore.shared
+        widgetAccount: (any WidgetSnapshotWriting)? = WidgetSnapshotStore.shared,
+        shareInbox: (any ShareInboxStoring)? = ShareInboxStore.appGroupRoot().map(ShareInboxStore.init(root:))
     ) {
         self.keychain = keychain
         self.widgetAccount = widgetAccount
+        self.shareInbox = shareInbox
     }
 
     private func enqueueWidgetUpdate(_ update: @escaping @Sendable (any WidgetSnapshotWriting) async -> Void) {
         guard let writer = widgetAccount else { return }
+        enqueueOrdered { await update(writer) }
+    }
+
+    private func enqueueShareInboxWipe() {
+        guard let inbox = shareInbox else { return }
+        enqueueOrdered { await inbox.removeAll() }
+    }
+
+    private func enqueueOrdered(_ work: @escaping @Sendable () async -> Void) {
         let previous = widgetTask
         widgetTask = Task {
             await previous?.value
-            await update(writer)
+            await work()
         }
     }
 
@@ -94,6 +109,7 @@ actor SessionStore {
         skewedAccessToken = nil
         generation += 1
         enqueueWidgetUpdate { await $0.clearAll() }
+        enqueueShareInboxWipe()
     }
 
     /// Exchanges a refresh token for a new session. When the server rejects the refresh token it

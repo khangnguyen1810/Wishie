@@ -30,6 +30,7 @@ struct WishlistDetailView: View {
     /// consumed by its `onDismiss`), so the dialog never lands on top of a sheet still animating out.
     @State private var dialogAfterItemSheet: ItemSheetFollowUp?
     @StateObject private var viewModel: WishlistDetailViewController = WishlistDetailViewController()
+    @EnvironmentObject private var shareDrainPresenter: ShareDrainPresenter
     @Binding var navigationPath: NavigationPath
     @Namespace private var ns
     var wishlist: WishlistModel?
@@ -289,6 +290,12 @@ struct WishlistDetailView: View {
             guard let wishlist else { return }
             viewModel.setInitialWishlist(wishlist)
         })
+        // Items shared from other apps are uploaded when Wishie comes back to the foreground, often
+        // while this screen is still open: without a reload they only appear after leaving it.
+        .onChange(of: shareDrainPresenter.itemsAddedCount) { _, _ in
+            guard let id = wishlistId ?? wishlist?.id else { return }
+            Task { await viewModel.getDetailWishlist(wishlistId: id) }
+        }
         .navigationBarBackButtonHidden()
     }
     @ViewBuilder

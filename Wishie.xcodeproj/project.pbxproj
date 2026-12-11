@@ -20,6 +20,7 @@
 		F0BB1A9E2FFDFE1800A45D4C /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = F0BB1A9D2FFDFE1800A45D4C /* GoogleSignIn */; };
 		F0BE20C22F6FB94800D043F5 /* SDWebImageSwiftUI in Frameworks */ = {isa = PBXBuildFile; productRef = F0BE20C12F6FB94800D043F5 /* SDWebImageSwiftUI */; };
 		408C71272D4D0ED60CDE9788 /* WishieWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 85B15FBCBA8605C7440D46BD /* WishieWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A2E744938C5FF289711E0389 /* WishieShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = ED132D957C4834AB25D9EAE2 /* WishieShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -44,6 +45,13 @@
 			remoteGlobalIDString = 7C4684ECC12D3348666E6361;
 			remoteInfo = WishieWidgetExtension;
 		};
+		CDFCCD215657716073215D4D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2257D0DB2E922161009D268F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 58535BAC6BF6E049621FD336;
+			remoteInfo = WishieShare;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -64,6 +72,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				408C71272D4D0ED60CDE9788 /* WishieWidgetExtension.appex in Embed Foundation Extensions */,
+				A2E744938C5FF289711E0389 /* WishieShare.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -76,6 +85,7 @@
 		2257D0FB2E922166009D268F /* WishieUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WishieUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F0BB19CF2FFD638000A45D4C /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
 		85B15FBCBA8605C7440D46BD /* WishieWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WishieWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		ED132D957C4834AB25D9EAE2 /* WishieShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WishieShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -117,6 +127,44 @@
 			);
 			target = 7C4684ECC12D3348666E6361 /* WishieWidgetExtension */;
 		};
+		E7CD08A6F7DC545FB2E9B8DB /* Exceptions for "Wishie" folder in "WishieShare" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				CustomView/WishieButton.swift,
+				Helper/ColorExtension.swift,
+				Models/GradientWishlishTheme.swift,
+				Models/ProductMetadata.swift,
+				Resources/Assets.xcassets,
+				Resources/Fonts/Baloo2-Bold.ttf,
+				Resources/Fonts/Baloo2-ExtraBold.ttf,
+				Resources/Fonts/Baloo2-SemiBold.ttf,
+				Resources/Fonts/Nunito-Bold.ttf,
+				Resources/Fonts/Nunito-Italic.ttf,
+				Resources/Fonts/Nunito-Light.ttf,
+				Resources/Fonts/Nunito-Medium.ttf,
+				Resources/Fonts/Nunito-Regular.ttf,
+				Resources/WishieCustomFont.swift,
+				Shared/ShareInbox.swift,
+				Shared/ShareListOptions.swift,
+				Shared/ShareSheetRules.swift,
+				Shared/ShareURLNormalizer.swift,
+				Shared/WidgetSnapshot.swift,
+				Shared/WidgetSnapshotReader.swift,
+				Shared/WishlistRules.swift,
+				Utils/LinkPresentationMetadataExtractor.swift,
+				Utils/LinkPresentationMetadataMapper.swift,
+				Utils/MetadataExtracting.swift,
+				Widget/ImageDownsampler.swift,
+			);
+			target = 58535BAC6BF6E049621FD336 /* WishieShare */;
+		};
+		9FC0BAFF409DB090ECC55AE2 /* Exceptions for "WishieShare" folder in "WishieShare" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 58535BAC6BF6E049621FD336 /* WishieShare */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -125,6 +173,7 @@
 			exceptions = (
 				2257D11C2E922B3D009D268F /* Exceptions for "Wishie" folder in "Wishie" target */,
 				64BA07F53EA749E3ED0B2033 /* Exceptions for "Wishie" folder in "WishieWidgetExtension" target */,
+				E7CD08A6F7DC545FB2E9B8DB /* Exceptions for "Wishie" folder in "WishieShare" target */,
 			);
 			path = Wishie;
 			sourceTree = "<group>";
@@ -145,6 +194,14 @@
 				342C0D96CF88313E21FE493F /* Exceptions for "WishieWidget" folder in "WishieWidgetExtension" target */,
 			);
 			path = WishieWidget;
+			sourceTree = "<group>";
+		};
+		947580274304D0976170F564 /* WishieShare */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				9FC0BAFF409DB090ECC55AE2 /* Exceptions for "WishieShare" folder in "WishieShare" target */,
+			);
+			path = WishieShare;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -189,6 +246,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F524C26B28F387F85A537CD7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -206,6 +270,7 @@
 				2257D0F42E922166009D268F /* WishieTests */,
 				2257D0FE2E922166009D268F /* WishieUITests */,
 				A01D4A32FD9F09ED17442D85 /* WishieWidget */,
+				947580274304D0976170F564 /* WishieShare */,
 				2257D0E42E922161009D268F /* Products */,
 				F0BB19CF2FFD638000A45D4C /* GoogleService-Info.plist */,
 				22015C7F2EAFBDE6009E7E05 /* Frameworks */,
@@ -219,6 +284,7 @@
 				2257D0F12E922166009D268F /* WishieTests.xctest */,
 				2257D0FB2E922166009D268F /* WishieUITests.xctest */,
 				85B15FBCBA8605C7440D46BD /* WishieWidgetExtension.appex */,
+				ED132D957C4834AB25D9EAE2 /* WishieShare.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -240,6 +306,7 @@
 			);
 			dependencies = (
 				41CC1F86EE9E925F61F0C436 /* PBXTargetDependency */,
+				BC871DFBFDCB64F0E968D85F /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				2257D0E52E922161009D268F /* Wishie */,
@@ -324,6 +391,26 @@
 			productReference = 85B15FBCBA8605C7440D46BD /* WishieWidgetExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		58535BAC6BF6E049621FD336 /* WishieShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3C70F4E6E84EBD4150E3C64B /* Build configuration list for PBXNativeTarget "WishieShare" */;
+			buildPhases = (
+				AE28F65F2138CBD66972F05C /* Sources */,
+				F524C26B28F387F85A537CD7 /* Frameworks */,
+				EA4632245D309200CAE3E7A5 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				947580274304D0976170F564 /* WishieShare */,
+			);
+			name = WishieShare;
+			productName = WishieShare;
+			productReference = ED132D957C4834AB25D9EAE2 /* WishieShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -346,6 +433,9 @@
 						TestTargetID = 2257D0E22E922161009D268F;
 					};
 					7C4684ECC12D3348666E6361 = {
+						CreatedOnToolsVersion = 26.1;
+					};
+					58535BAC6BF6E049621FD336 = {
 						CreatedOnToolsVersion = 26.1;
 					};
 				};
@@ -376,6 +466,7 @@
 				2257D0F02E922166009D268F /* WishieTests */,
 				2257D0FA2E922166009D268F /* WishieUITests */,
 				7C4684ECC12D3348666E6361 /* WishieWidgetExtension */,
+				58535BAC6BF6E049621FD336 /* WishieShare */,
 			);
 		};
 /* End PBXProject section */
@@ -404,6 +495,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		34DC3DA2763A9242754647D9 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EA4632245D309200CAE3E7A5 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -441,6 +539,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AE28F65F2138CBD66972F05C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -458,6 +563,11 @@
 			isa = PBXTargetDependency;
 			target = 7C4684ECC12D3348666E6361 /* WishieWidgetExtension */;
 			targetProxy = B91275B286B7A76B94074902 /* PBXContainerItemProxy */;
+		};
+		BC871DFBFDCB64F0E968D85F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 58535BAC6BF6E049621FD336 /* WishieShare */;
+			targetProxy = CDFCCD215657716073215D4D /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -819,6 +929,67 @@
 			};
 			name = Release;
 		};
+		6F4432C89623903EB1D3865C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = WishieShare/WishieShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 29N547R43F;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WishieShare/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Wishie;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.khangnguyen.personal.Wishie.WishieShare;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		2DB9DA00204C956932DD877D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = WishieShare/WishieShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 29N547R43F;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WishieShare/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Wishie;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.khangnguyen.Wishie.WishieShare;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -863,6 +1034,15 @@
 			buildConfigurations = (
 				75222488E8D8FCCAA84CF5B8 /* Debug */,
 				9CA7A987FE1C359FB64C1FCC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		3C70F4E6E84EBD4150E3C64B /* Build configuration list for PBXNativeTarget "WishieShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6F4432C89623903EB1D3865C /* Debug */,
+				2DB9DA00204C956932DD877D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -6,6 +6,7 @@
 import BackgroundTasks
 import Foundation
 import OSLog
+import os
 
 /// Keeps the widget snapshot fresh while the app isn't running, via `BGAppRefreshTask`.
 enum WidgetBackgroundRefresh {
@@ -57,15 +58,37 @@ enum WidgetBackgroundRefresh {
         schedule()
         let box = TaskBox(task)
         let work = Task {
-            let success = await WidgetRefresher.shared.refresh()
-            box.task.setTaskCompleted(success: success)
+            var success = await WidgetRefresher.shared.refresh()
+            // Background drains are silent: the processor stashes the report for the next foreground drain.
+            let report = await ShareInboxProcessor.shared.drain()
+            if !report.added.isEmpty {
+                success = await WidgetRefresher.shared.refresh() && success
+            }
+            box.complete(success: success)
         }
-        task.expirationHandler = { work.cancel() }
+        task.expirationHandler = {
+            // The shared drain is single-flight with foreground callers and idempotent per item, so it is
+            // left running; only the completion report must not wait for it.
+            work.cancel()
+            box.complete(success: false)
+        }
     }
 
     /// Safe: BGTask is documented as callable from any thread, and it is only used to report completion.
-    private struct TaskBox: @unchecked Sendable {
-        let task: BGAppRefreshTask
+    /// The lock makes sure completion is reported exactly once, whichever of the work or the expiration comes first.
+    private final class TaskBox: @unchecked Sendable {
+        private let task: BGAppRefreshTask
+        private let isCompleted = OSAllocatedUnfairLock(initialState: false)
+
         init(_ task: BGAppRefreshTask) { self.task = task }
+
+        func complete(success: Bool) {
+            let isFirst = isCompleted.withLock { done -> Bool in
+                if done { return false }
+                done = true
+                return true
+            }
+            if isFirst { task.setTaskCompleted(success: success) }
+        }
     }
 }

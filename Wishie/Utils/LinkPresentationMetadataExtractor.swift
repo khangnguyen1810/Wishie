@@ -22,11 +22,7 @@ final class LinkPresentationMetadataExtractor: MetadataExtracting {
     private static let imageLoadTimeout: TimeInterval = 5
 
     func extract(from url: URL) async throws -> ProductMetadata {
-        // LPMetadataProvider is single-use, so this is created per extraction.
-        let provider = LPMetadataProvider()
-        provider.timeout = timeout
-
-        let linkMetadata = try await provider.startFetchingMetadata(for: url)
+        let linkMetadata = try await fetchLinkMetadata(for: url)
         let image = await Self.loadImage(from: linkMetadata.imageProvider)
 
         return try LinkPresentationMetadataMapper.map(
@@ -34,6 +30,28 @@ final class LinkPresentationMetadataExtractor: MetadataExtracting {
             requestedURL: url,
             image: image
         )
+    }
+
+    /// For the share extension: `localImage` stays nil and the image comes back as a JPEG of at most
+    /// `maxPixel` on the long side, built from the provider's encoded bytes. A full-size `UIImage` of a
+    /// large product photo is enough to push the extension past its ~120 MB memory limit.
+    func extractWithThumbnail(
+        from url: URL,
+        maxPixel: Int,
+        quality: Double
+    ) async throws -> (metadata: ProductMetadata, thumbnailJPEG: Data?) {
+        let linkMetadata = try await fetchLinkMetadata(for: url)
+        let metadata = try LinkPresentationMetadataMapper.map(linkMetadata, requestedURL: url, image: nil)
+        guard let imageProvider = linkMetadata.imageProvider else { return (metadata, nil) }
+        let thumbnail = await ImageDownsampler.jpeg(from: imageProvider, maxPixel: maxPixel, quality: quality)
+        return (metadata, thumbnail)
+    }
+
+    private func fetchLinkMetadata(for url: URL) async throws -> LPLinkMetadata {
+        // LPMetadataProvider is single-use, so this is created per extraction.
+        let provider = LPMetadataProvider()
+        provider.timeout = timeout
+        return try await provider.startFetchingMetadata(for: url)
     }
 
     private static func loadImage(from provider: NSItemProvider?) async -> UIImage? {
@@ -44,7 +62,7 @@ final class LinkPresentationMetadataExtractor: MetadataExtracting {
         let hasResumed = OSAllocatedUnfairLock(initialState: false)
 
         return await withCheckedContinuation { continuation in
-            func resumeOnce(with image: UIImage?) {
+            @Sendable func resumeOnce(with image: UIImage?) {
                 let alreadyResumed = hasResumed.withLock { resumed -> Bool in
                     defer { resumed = true }
                     return resumed

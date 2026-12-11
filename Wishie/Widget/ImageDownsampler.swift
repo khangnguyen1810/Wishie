@@ -5,10 +5,15 @@
 
 import Foundation
 import ImageIO
+import os
 import UniformTypeIdentifiers
 
-/// Shrinks item images so the widget (about 30 MB memory budget) can load several of them.
+/// Shrinks images straight from their encoded bytes with ImageIO, so the full-size bitmap is never
+/// decoded: the widget (about 30 MB) and the share extension (about 120 MB) can't afford one.
 enum ImageDownsampler {
+    /// `NSItemProvider` has no timeout of its own, so a stalled transfer would otherwise hang the caller.
+    static let providerLoadTimeout: Duration = .seconds(5)
+
     static func jpeg(from data: Data, maxPixel: Int = 200, quality: Double = 0.8) -> Data? {
         let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else { return nil }
@@ -29,5 +34,47 @@ enum ImageDownsampler {
         CGImageDestinationAddImage(destination, image, properties)
         guard CGImageDestinationFinalize(destination) else { return nil }
         return output as Data
+    }
+
+    /// Reads the provider's original encoded bytes (never a `UIImage`) and thumbnails them off the caller's actor.
+    /// `nonsending`: `NSItemProvider` isn't `Sendable`, so it stays on the caller's actor and only the bytes move.
+    nonisolated(nonsending)
+    static func jpeg(from provider: NSItemProvider, maxPixel: Int, quality: Double) async -> Data? {
+        guard let data = await imageData(from: provider) else { return nil }
+        return await thumbnail(of: data, maxPixel: maxPixel, quality: quality)
+    }
+
+    @concurrent
+    private static func thumbnail(of data: Data, maxPixel: Int, quality: Double) async -> Data? {
+        jpeg(from: data, maxPixel: maxPixel, quality: quality)
+    }
+
+    nonisolated(nonsending)
+    private static func imageData(from provider: NSItemProvider) async -> Data? {
+        guard let typeId = provider.registeredTypeIdentifiers.first(where: {
+            UTType($0)?.conforms(to: .image) == true
+        }) else { return nil }
+
+        // The completion handler runs on an arbitrary queue and the deadline fires on another,
+        // so the guard against a double resume has to be thread-safe.
+        let hasResumed = OSAllocatedUnfairLock(initialState: false)
+        return await withCheckedContinuation { continuation in
+            @Sendable func resumeOnce(with data: Data?) {
+                let alreadyResumed = hasResumed.withLock { resumed -> Bool in
+                    defer { resumed = true }
+                    return resumed
+                }
+                guard !alreadyResumed else { return }
+                continuation.resume(returning: data)
+            }
+
+            _ = provider.loadDataRepresentation(forTypeIdentifier: typeId) { data, _ in
+                resumeOnce(with: data)
+            }
+            Task {
+                try? await Task.sleep(for: providerLoadTimeout)
+                resumeOnce(with: nil)
+            }
+        }
     }
 }

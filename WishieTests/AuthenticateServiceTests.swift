@@ -35,7 +35,7 @@ struct AuthenticateServiceTests {
         let stubClient = StubAPIClient()
         let session = sampleSession(email: "new@example.com")
         stubClient.sendResults = [session]
-        let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
+        let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: nil)
         // Inject a no-op bridge: the real FirestoreAuthUserDocumentBridge would make a live network
         // call here (this test target runs inside the app host process, which configures a real
         // FirebaseApp — see TEST_HOST in the Xcode project), which would make this test slow and
@@ -55,7 +55,7 @@ struct AuthenticateServiceTests {
         let stubClient = StubAPIClient()
         let session = sampleSession(userId: "new-user-uuid", email: "new@example.com")
         stubClient.sendResults = [session]
-        let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
+        let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: nil)
         let spyBridge = SpyAuthUserDocumentBridge()
         let service = AuthenticateService(apiClient: stubClient, sessionStore: sessionStore, userDocumentBridge: spyBridge)
         let request = SignUpRequest(firstName: "A", lastName: "B", email: "new@example.com", phone: "123", password: "password1", dateOfBirth: Date())
@@ -69,7 +69,7 @@ struct AuthenticateServiceTests {
         let stubClient = StubAPIClient()
         let session = sampleSession()
         stubClient.sendResults = [session]
-        let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
+        let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: nil)
         let service = AuthenticateService(apiClient: stubClient, sessionStore: sessionStore)
 
         let result = try await service.login("user@example.com", "password1")
@@ -83,7 +83,7 @@ struct AuthenticateServiceTests {
     @Test func resetPasswordReturnsTheServerSuccessFlag() async throws {
         let stubClient = StubAPIClient()
         stubClient.sendResults = [ResetPasswordResponse(success: true)]
-        let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil))
+        let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: nil))
 
         let result = try await service.resetPassword("user@example.com")
 
@@ -94,7 +94,7 @@ struct AuthenticateServiceTests {
     @Test func logoutClearsSessionEvenWhenTheNetworkCallFails() async throws {
         let stubClient = StubAPIClient()
         stubClient.sendNoContentError = WishieError.transport("offline")
-        let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil)
+        let sessionStore = SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: nil)
         await sessionStore.save(sampleSession())
         let service = AuthenticateService(apiClient: stubClient, sessionStore: sessionStore)
 
@@ -106,7 +106,7 @@ struct AuthenticateServiceTests {
 
     @Test func logoutDoesNothingWhenThereIsNoStoredSession() async throws {
         let stubClient = StubAPIClient()
-        let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil))
+        let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: nil))
 
         try await service.logout()
 
@@ -116,7 +116,7 @@ struct AuthenticateServiceTests {
     @Test func getUserInfoMapsProfileResponseToUserModel() async throws {
         let stubClient = StubAPIClient()
         stubClient.sendResults = [sampleProfile(interests: ["gaming"], hasCompletedInterestsSetup: true)]
-        let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil))
+        let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: nil))
 
         let result = try await service.getUserInfo()
 
@@ -129,7 +129,7 @@ struct AuthenticateServiceTests {
     @Test func getUserInfoByIdRequestsTheSpecificProfile() async throws {
         let stubClient = StubAPIClient()
         stubClient.sendResults = [sampleProfile(id: "u2", firstName: "Grace", lastName: "Hopper", email: "grace@example.com", dateOfBirth: nil)]
-        let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil))
+        let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: nil))
 
         let result = try await service.getUserInfo(by: "u2")
 
@@ -140,7 +140,7 @@ struct AuthenticateServiceTests {
     @Test func updateUserInfoSendsAPatchToProfilesMe() async throws {
         let stubClient = StubAPIClient()
         stubClient.sendResults = [sampleProfile()]
-        let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil))
+        let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: nil))
 
         try await service.updateUserInfo(userId: "u1", firstName: "Ada", lastName: "Lovelace", phone: "999", dateOfBirth: Date())
 
@@ -151,7 +151,7 @@ struct AuthenticateServiceTests {
     @Test func updateUserInterestsSendsAPatchToProfilesMeInterests() async throws {
         let stubClient = StubAPIClient()
         stubClient.sendResults = [sampleProfile(interests: ["books"], hasCompletedInterestsSetup: true)]
-        let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil))
+        let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: nil))
 
         try await service.updateUserInterests(userId: "u1", interests: ["books"])
 
@@ -162,7 +162,7 @@ struct AuthenticateServiceTests {
     @Test func uploadAvatarSendsMultipartRequestAndReturnsTheURL() async throws {
         let stubClient = StubAPIClient()
         stubClient.sendResults = [AvatarUploadResponse(avatarUrl: "https://cdn.example.com/avatar/u1.jpg?t=1")]
-        let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil))
+        let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: nil))
         let image = UIImage(systemName: "person.fill")!
 
         let url = try await service.uploadAvatar(image: image, userId: "u1")

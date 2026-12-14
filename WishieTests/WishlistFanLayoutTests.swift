@@ -88,4 +88,16 @@ struct WishlistFanLayoutTests {
     @Test func swayDoesNotRestartWhenTheScreenReappears() {
         #expect(!WishlistFanLayout.shouldStartSway(reduceMotion: false, alreadySwaying: true))
     }
+
+    // MARK: custom cap
+
+    @Test func cardWidthUsesTheGivenCap() {
+        let box = CGSize(width: 1000, height: 1000)
+        #expect(WishlistFanLayout.cardWidth(for: box, maxCardWidth: 300) == 300)
+    }
+
+    @Test func cardsReachACustomCapAtItsFanWidth() {
+        let box = CGSize(width: WishlistFanLayout.maxFanWidth(forCardWidth: 300), height: 1000)
+        #expect(abs(WishlistFanLayout.cardWidth(for: box, maxCardWidth: 300) - 300) < 0.001)
+    }
 }

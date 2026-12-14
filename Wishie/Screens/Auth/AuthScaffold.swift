@@ -31,7 +31,7 @@ struct AuthScaffold<Content: View, Footer: View>: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.authLayoutMode) private var mode
+    @Environment(\.windowLayoutMode) private var mode
 
     /// Height of the pane with the keyboard down, so a centered form does not jump when it rises.
     @State private var paneHeight: CGFloat = 0
@@ -259,18 +259,6 @@ struct AuthScaffold<Content: View, Footer: View>: View {
     }
 }
 
-private extension View {
-    /// In a resizable iPadOS window the system draws its controls over the top leading corner.
-    @ViewBuilder
-    func clearingWindowControls() -> some View {
-        if #available(iOS 26.0, *) {
-            containerCornerOffset(.leading, sizeToFit: true)
-        } else {
-            self
-        }
-    }
-}
-
 extension AuthScaffold where Footer == EmptyView {
     init(
         screenID: String,
@@ -312,10 +300,10 @@ private struct AuthScaffoldPreview: View {
 
 #Preview("Column", traits: .fixedLayout(width: 834, height: 1194)) {
     AuthScaffoldPreview()
-        .environment(\.authLayoutMode, .column)
+        .environment(\.windowLayoutMode, .column)
 }
 
 #Preview("Split", traits: .fixedLayout(width: 597, height: 834)) {
     AuthScaffoldPreview()
-        .environment(\.authLayoutMode, .split)
+        .environment(\.windowLayoutMode, .split)
 }

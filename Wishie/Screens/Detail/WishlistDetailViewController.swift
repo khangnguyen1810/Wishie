@@ -372,6 +372,7 @@ class WishlistDetailViewController: ObservableObject {
                 newItemPrice = ""
                 metadataFetchError = nil
                 isShowLoading = false
+                await getDetailWishlist(wishlistId: wishlistId)
             case .failure(let error):
                 isShowLoading = false
                 errorMessage = error.localizedDescription
@@ -383,7 +384,7 @@ class WishlistDetailViewController: ObservableObject {
             isShowError = true
         }
     }
-    
+
     func addSuggestedItem(_ item: WishlistItem, wishlistId: String) async throws {
         if checkIfItemExists(withLink: item.itemLink) { return }
         var item = item

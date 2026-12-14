@@ -228,6 +228,7 @@ struct AuthScaffold<Content: View, Footer: View>: View {
             backButton
             Spacer(minLength: 0)
         }
+        .clearingWindowControls()
         .padding(.leading, 30)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
@@ -255,6 +256,18 @@ struct AuthScaffold<Content: View, Footer: View>: View {
         }
         .accessibilityLabel("Back")
         .accessibilityIdentifier("auth.backButton")
+    }
+}
+
+private extension View {
+    /// In a resizable iPadOS window the system draws its controls over the top leading corner.
+    @ViewBuilder
+    func clearingWindowControls() -> some View {
+        if #available(iOS 26.0, *) {
+            containerCornerOffset(.leading, sizeToFit: true)
+        } else {
+            self
+        }
     }
 }
 

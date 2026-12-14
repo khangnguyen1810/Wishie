@@ -76,6 +76,15 @@ final class AuthIPadLayoutUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
     }
 
+    /// A 13-inch iPad is at least 1000pt wide in portrait, so it shows `split` there by design.
+    @MainActor
+    private func skipIfPortraitIsSplit(_ app: XCUIApplication) throws {
+        try XCTSkipIf(
+            app.windows.firstMatch.frame.width >= 1000,
+            "This iPad is wide enough to use the split layout in portrait"
+        )
+    }
+
     @MainActor
     private func brandTagline(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)["auth.brand.tagline"]
@@ -98,6 +107,7 @@ final class AuthIPadLayoutUITests: XCTestCase {
     func testLandingButtonsAreCappedInPortrait() throws {
         let app = launchUnauthenticated()
         rotate(.portrait, app)
+        try skipIfPortraitIsSplit(app)
 
         let login = app.buttons["auth.loginButton"]
         XCTAssertTrue(login.waitForExistence(timeout: 10))
@@ -176,6 +186,7 @@ final class AuthIPadLayoutUITests: XCTestCase {
     func testLoginFormIsCappedAndCentredInPortrait() throws {
         let app = launchUnauthenticated()
         rotate(.portrait, app)
+        try skipIfPortraitIsSplit(app)
         openLogin(app)
 
         let primary = app.buttons["auth.primaryButton"]
@@ -257,7 +268,9 @@ final class AuthIPadLayoutUITests: XCTestCase {
 
         let email = app.textFields["auth.field.email"]
         let primary = app.buttons["auth.primaryButton"]
-        XCTAssertLessThanOrEqual(primary.frame.minY - email.frame.maxY, 60)
+        let gap = primary.frame.minY - email.frame.maxY
+        XCTAssertGreaterThanOrEqual(gap, 0, "The button must not overlap the field")
+        XCTAssertLessThanOrEqual(gap, 60)
     }
 
     // MARK: Overlays

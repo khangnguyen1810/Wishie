@@ -18,6 +18,8 @@ struct AuthBrandPane: View {
                 .layoutPriority(1)
         }
         .padding(.horizontal, 32)
+        // Only matters in a short window, where the text would otherwise sit on the edge.
+        .padding(.vertical, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
             UnevenRoundedRectangle(bottomTrailingRadius: 44, topTrailingRadius: 44)

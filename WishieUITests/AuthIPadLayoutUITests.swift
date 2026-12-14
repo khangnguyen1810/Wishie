@@ -81,6 +81,17 @@ final class AuthIPadLayoutUITests: XCTestCase {
         app.descendants(matching: .any)["auth.brand.tagline"]
     }
 
+    /// Scrolls the form by dragging in the empty margin right of the column. `app.swipeUp()` starts
+    /// at the window's center, which can be the edge between the panes, the keyboard, or a focused
+    /// field, where a drag moves the caret instead of scrolling.
+    @MainActor
+    private func scrollFormUp(_ app: XCUIApplication) {
+        let window = app.windows.firstMatch
+        let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.38))
+        let end = window.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.12))
+        start.press(forDuration: 0.05, thenDragTo: end)
+    }
+
     // MARK: Landing
 
     @MainActor
@@ -157,5 +168,95 @@ final class AuthIPadLayoutUITests: XCTestCase {
             XCTAssertTrue(login.isHittable)
             XCTAssertTrue(app.buttons["auth.signUpLink"].isHittable)
         }
+    }
+
+    // MARK: Form screens
+
+    @MainActor
+    func testLoginFormIsCappedAndCentredInPortrait() throws {
+        let app = launchUnauthenticated()
+        rotate(.portrait, app)
+        openLogin(app)
+
+        let primary = app.buttons["auth.primaryButton"]
+        XCTAssertTrue(primary.waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(primary.frame.width, 420.5)
+        XCTAssertEqual(primary.frame.midX, app.windows.firstMatch.frame.midX, accuracy: 1)
+        XCTAssertEqual(app.staticTexts["auth.login.title"].frame.minX, primary.frame.minX, accuracy: 1)
+    }
+
+    @MainActor
+    func testLoginFormSitsInTheRightPaneInLandscape() throws {
+        let app = launchUnauthenticated()
+        rotate(.landscapeLeft, app)
+        openLogin(app)
+
+        let middle = app.windows.firstMatch.frame.midX
+        let primary = app.buttons["auth.primaryButton"]
+        XCTAssertTrue(primary.waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(primary.frame.width, 420.5)
+        XCTAssertGreaterThanOrEqual(primary.frame.minX, middle)
+
+        let back = app.buttons["auth.backButton"]
+        XCTAssertTrue(back.isHittable)
+        XCTAssertGreaterThanOrEqual(back.frame.minX, middle)
+    }
+
+    @MainActor
+    func testRotatingKeepsScreenTextAndFocus() throws {
+        let app = launchUnauthenticated()
+        rotate(.portrait, app)
+        openLogin(app)
+
+        let email = app.textFields["auth.field.email"]
+        type("linh@example.co", into: email)
+
+        rotate(.landscapeLeft, app)
+        // No tap: the letter only lands in the field if it kept focus.
+        app.typeText("m")
+        XCTAssertEqual(email.value as? String, "linh@example.com")
+        XCTAssertTrue(app.staticTexts["auth.login.title"].exists)
+
+        rotate(.portrait, app)
+        XCTAssertEqual(email.value as? String, "linh@example.com")
+        XCTAssertTrue(app.staticTexts["auth.login.title"].exists)
+    }
+
+    @MainActor
+    func testSignUpContinueIsReachableInBothOrientations() throws {
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
+            let app = launchUnauthenticated()
+            rotate(orientation, app)
+            openSignUp(app)
+
+            type("linh@example.com", into: app.textFields["auth.field.email"])
+            type("0901234567", into: app.textFields["auth.field.phone"])
+            let keyboard = app.keyboards.firstMatch
+            try XCTSkipUnless(
+                keyboard.waitForExistence(timeout: 5),
+                "Needs the software keyboard: disconnect the simulator's hardware keyboard"
+            )
+
+            let primary = app.buttons["auth.primaryButton"]
+            for _ in 0..<3 where !primary.isHittable {
+                scrollFormUp(app)
+            }
+            XCTAssertTrue(primary.isHittable)
+            XCTAssertTrue(primary.isEnabled)
+            XCTAssertTrue(keyboard.exists, "Continue must be reachable without closing the keyboard")
+        }
+    }
+
+    @MainActor
+    func testFooterButtonFollowsTheField() throws {
+        let app = launchUnauthenticated()
+        rotate(.portrait, app)
+        openLogin(app)
+        app.buttons["auth.forgotPasswordLink"].tap()
+        XCTAssertTrue(app.staticTexts["auth.forgot.title"].waitForExistence(timeout: 5))
+
+        let email = app.textFields["auth.field.email"]
+        let primary = app.buttons["auth.primaryButton"]
+        XCTAssertLessThanOrEqual(primary.frame.minY - email.frame.maxY, 60)
     }
 }

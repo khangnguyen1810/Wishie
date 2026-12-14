@@ -19,6 +19,8 @@ extension EnvironmentValues {
 
 /// The frame shared by the auth form screens: a yellow stage holding the title, a back button
 /// that stays put, a scrolling body, and an optional footer that rides above the keyboard.
+/// On iPad the body is a width-capped column, the footer follows it, and in `split` the stage gives
+/// way to the brand pane beside it.
 struct AuthScaffold<Content: View, Footer: View>: View {
     let screenID: String
     let title: String
@@ -29,6 +31,10 @@ struct AuthScaffold<Content: View, Footer: View>: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.authLayoutMode) private var mode
+
+    /// Height of the pane with the keyboard down, so a centered form does not jump when it rises.
+    @State private var paneHeight: CGFloat = 0
 
     /// Width the decorative card is drawn at.
     private let cardWidth: CGFloat = 130
@@ -49,6 +55,10 @@ struct AuthScaffold<Content: View, Footer: View>: View {
         self.cardTheme = cardTheme
         self.content = content
         self.footer = footer
+    }
+
+    private var columnMaxWidth: CGFloat {
+        mode == .phone ? .infinity : AuthLayout.contentMaxWidth
     }
 
     /// The card gives way to the title at accessibility text sizes.
@@ -103,16 +113,36 @@ struct AuthScaffold<Content: View, Footer: View>: View {
     private var scrollingBody: some View {
         ScrollView {
             VStack(spacing: 0) {
-                stage
-                VStack(alignment: .leading, spacing: 18) {
-                    content()
+                if mode != .split {
+                    stage
                 }
+                VStack(alignment: .leading, spacing: 18) {
+                    if mode == .split {
+                        titleBlock
+                    }
+                    // One call site for every mode: a second one would give the fields a new
+                    // identity on rotation and drop the typed text and focus.
+                    content()
+                    if mode != .phone {
+                        footer()
+                    }
+                }
+                .frame(maxWidth: columnMaxWidth, alignment: .leading)
                 .padding(.horizontal, 30)
-                .padding(.vertical, 24)
+                // In split, the same 68pt the stage uses to clear the back button, on both sides so
+                // the column stays centered.
+                .padding(.vertical, mode == .split ? 68 : 24)
             }
+            .frame(maxWidth: .infinity, minHeight: mode == .split ? paneHeight : nil)
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
+        .background {
+            // Measured inside the modifier that ignores the keyboard, so the keyboard never counts.
+            Color.clear
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { paneHeight = $0 }
+                .ignoresSafeArea(.keyboard)
+        }
         .background {
             Color("obScreenBg")
                 .ignoresSafeArea()
@@ -124,7 +154,7 @@ struct AuthScaffold<Content: View, Footer: View>: View {
             backStrip
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if Footer.self != EmptyView.self {
+            if mode == .phone, Footer.self != EmptyView.self {
                 footer()
                     .padding(.horizontal, 30)
                     .padding(.top, 12)
@@ -143,7 +173,7 @@ struct AuthScaffold<Content: View, Footer: View>: View {
         }
     }
 
-    private var stage: some View {
+    private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
             titleView
                 .accessibilityRepresentation {
@@ -155,22 +185,28 @@ struct AuthScaffold<Content: View, Footer: View>: View {
                 .font(.wishies(.regular, 16))
                 .foregroundStyle(Color("obInk").opacity(0.7))
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, 30)
-        .padding(.trailing, showsCard ? 120 : 30)
-        // 8pt gap, the 44pt back button, 16pt gap.
-        .padding(.top, 68)
-        .padding(.bottom, 24)
-        .background {
-            ZStack(alignment: .bottomTrailing) {
-                Color.lightYellow
-                if showsCard {
-                    decorativeCard
+    }
+
+    private var stage: some View {
+        titleBlock
+            .frame(maxWidth: columnMaxWidth, alignment: .leading)
+            .padding(.leading, 30)
+            // On iPad the capped block is already clear of the card.
+            .padding(.trailing, mode == .phone && showsCard ? 120 : 30)
+            .frame(maxWidth: .infinity)
+            // 8pt gap, the 44pt back button, 16pt gap.
+            .padding(.top, 68)
+            .padding(.bottom, 24)
+            .background {
+                ZStack(alignment: .bottomTrailing) {
+                    Color.lightYellow
+                    if showsCard {
+                        decorativeCard
+                    }
                 }
+                .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 44, bottomTrailingRadius: 44))
+                .padding(.top, -overscrollCover)
             }
-            .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 44, bottomTrailingRadius: 44))
-            .padding(.top, -overscrollCover)
-        }
     }
 
     /// One sample wishlist peeking out of the stage's corner, echoing the landing's fan.
@@ -185,8 +221,8 @@ struct AuthScaffold<Content: View, Footer: View>: View {
             .accessibilityHidden(true)
     }
 
-    /// A solid yellow strip behind the back button, so scrolled content passes under it. At rest it
-    /// matches the stage and cannot be seen.
+    /// A solid strip behind the back button, so scrolled content passes under it. At rest it matches
+    /// the stage, or the cream pane in split, and cannot be seen.
     private var backStrip: some View {
         HStack(spacing: 0) {
             backButton
@@ -196,7 +232,7 @@ struct AuthScaffold<Content: View, Footer: View>: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
         .background {
-            Color.lightYellow
+            (mode == .split ? Color("obScreenBg") : Color.lightYellow)
                 .ignoresSafeArea(edges: .top)
         }
     }
@@ -210,6 +246,12 @@ struct AuthScaffold<Content: View, Footer: View>: View {
                 .foregroundStyle(Color("obInk"))
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(Color.white))
+                .overlay {
+                    // White on cream needs an edge; on yellow it stands out by itself.
+                    if mode == .split {
+                        Circle().strokeBorder(Color("obInk").opacity(0.14), lineWidth: 1.5)
+                    }
+                }
         }
         .accessibilityLabel("Back")
         .accessibilityIdentifier("auth.backButton")
@@ -235,14 +277,32 @@ extension AuthScaffold where Footer == EmptyView {
     }
 }
 
-#Preview {
-    AuthScaffold(
-        screenID: "login",
-        title: "Welcome back.",
-        subtitle: "Log in to see your lists.",
-        cardTheme: .coral
-    ) {
-        WishieTextField("Email", text: .constant(""), kind: .email)
-        WishieTextField("Password", text: .constant(""), kind: .password(isNew: false))
+private struct AuthScaffoldPreview: View {
+    var body: some View {
+        AuthScaffold(
+            screenID: "login",
+            title: "Welcome back.",
+            subtitle: "Log in to see your lists.",
+            cardTheme: .coral
+        ) {
+            WishieTextField("Email", text: .constant(""), kind: .email)
+            WishieTextField("Password", text: .constant(""), kind: .password(isNew: false))
+        } footer: {
+            WishieButton(title: "Log in", enabled: true, filColor: Color("obInk"), titleColor: .white) {}
+        }
     }
+}
+
+#Preview("Phone") {
+    AuthScaffoldPreview()
+}
+
+#Preview("Column", traits: .fixedLayout(width: 834, height: 1194)) {
+    AuthScaffoldPreview()
+        .environment(\.authLayoutMode, .column)
+}
+
+#Preview("Split", traits: .fixedLayout(width: 597, height: 834)) {
+    AuthScaffoldPreview()
+        .environment(\.authLayoutMode, .split)
 }

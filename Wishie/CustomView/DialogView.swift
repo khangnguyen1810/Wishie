@@ -74,7 +74,8 @@ struct DialogView: View {
                         }
                     }
                 }
-                .frame(maxWidth: .infinity)
+                // Cap the box so it stays a dialog on iPad; on iPhone the 40pt padding is already narrower.
+                .frame(maxWidth: 420)
                 .background(.white)
                 .clipShape(RoundedRectangle(cornerRadius: 15))
                 .padding(.horizontal, 40)
@@ -95,10 +96,8 @@ struct FullScreenLoading: View {
                 Color.lightGrey.opacity(0.3).ignoresSafeArea()
                 RoundedRectangle(cornerRadius: 15)
                     .fill(Color.lightYellow)
-                    .frame(
-                        width: UIScreen.main.bounds.width/4,
-                        height:  UIScreen.main.bounds.width/4
-                    )
+                    // Fixed size: a quarter of the screen width is far too big on iPad.
+                    .frame(width: 100, height: 100)
                     .overlay {
                         DotLottieAnimation(fileName: "giftloading", config: AnimationConfig(autoplay: true, loop: true)).view()
                             .frame(width: 80)

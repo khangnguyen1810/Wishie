@@ -24,19 +24,24 @@ enum WishlistFanLayout {
     static let swayAngle: Double = 17
 
     /// Beyond this container width the cards stop growing.
-    static let maxFanWidth: CGFloat = maxCardWidth / cardWidthRatio
+    static let maxFanWidth: CGFloat = maxFanWidth(forCardWidth: maxCardWidth)
     /// Width over height of the box the fan exactly fills, so the fan can hug its cards instead of
     /// leaving empty space above and below them in a tall container.
     static let fanAspectRatio: CGFloat = designCardWidth / (cardWidthRatio * designFanHeight)
 
-    static func cardWidth(for container: CGSize) -> CGFloat {
+    /// Container width at which cards of the given width stop growing.
+    static func maxFanWidth(forCardWidth cardWidth: CGFloat) -> CGFloat {
+        cardWidth / cardWidthRatio
+    }
+
+    static func cardWidth(for container: CGSize, maxCardWidth: CGFloat = WishlistFanLayout.maxCardWidth) -> CGFloat {
         let byWidth = container.width * cardWidthRatio
         let byHeight = designCardWidth * container.height / designFanHeight
         return max(0, min(byWidth, byHeight, maxCardWidth))
     }
 
-    static func scale(for container: CGSize) -> CGFloat {
-        cardWidth(for: container) / designCardWidth
+    static func scale(for container: CGSize, maxCardWidth: CGFloat = WishlistFanLayout.maxCardWidth) -> CGFloat {
+        cardWidth(for: container, maxCardWidth: maxCardWidth) / designCardWidth
     }
 
     static func angle(for side: Side, swayed: Bool) -> Double {
@@ -199,6 +204,12 @@ struct WishlistFanView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var swayed = false
 
+    private let maxCardWidth: CGFloat
+
+    init(maxCardWidth: CGFloat = WishlistFanLayout.maxCardWidth) {
+        self.maxCardWidth = maxCardWidth
+    }
+
     /// Below each back card's bottom edge, so the cards fan out sideways instead of spinning in place.
     private let fanAnchor = UnitPoint(x: 0.5, y: 1.2)
 
@@ -219,11 +230,11 @@ struct WishlistFanView: View {
                     )
                 SampleWishlistCard(wishlist: .front)
             }
-            .scaleEffect(WishlistFanLayout.scale(for: geo.size))
+            .scaleEffect(WishlistFanLayout.scale(for: geo.size, maxCardWidth: maxCardWidth))
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .aspectRatio(WishlistFanLayout.fanAspectRatio, contentMode: .fit)
-        .frame(maxWidth: WishlistFanLayout.maxFanWidth)
+        .frame(maxWidth: WishlistFanLayout.maxFanWidth(forCardWidth: maxCardWidth))
         .dynamicTypeSize(.large)
         .accessibilityHidden(true)
         .onAppear {

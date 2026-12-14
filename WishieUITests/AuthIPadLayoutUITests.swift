@@ -259,4 +259,27 @@ final class AuthIPadLayoutUITests: XCTestCase {
         let primary = app.buttons["auth.primaryButton"]
         XCTAssertLessThanOrEqual(primary.frame.minY - email.frame.maxY, 60)
     }
+
+    // MARK: Overlays
+
+    @MainActor
+    func testBirthdayPickerFitsItsContent() throws {
+        let app = launchUnauthenticated()
+        rotate(.landscapeLeft, app)
+        openSignUp(app)
+
+        let birthday = app.buttons["auth.field.birthday"]
+        for _ in 0..<3 where !birthday.isHittable {
+            scrollFormUp(app)
+        }
+        birthday.tap()
+
+        let done = app.buttons["auth.birthdayDoneButton"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        XCTAssertTrue(done.isHittable)
+        XCTAssertLessThanOrEqual(done.frame.width, 420.5)
+
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+    }
 }

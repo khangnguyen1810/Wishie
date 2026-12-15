@@ -128,11 +128,7 @@ extension View {
             }
         }
     func showFullScreenDialog(_ isPresented: Binding<Bool>) -> some View {
-        self.overlay {
-            if isPresented.wrappedValue {
-                FullScreenLoading(isShowDialog: isPresented)
-            }
-        }
+        modifier(FullScreenLoadingModifier(isPresented: isPresented))
     }
     func hideKeyboard() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)

@@ -10,6 +10,11 @@ class EditProfileViewModel: ObservableObject {
     @Published var selectedAvatar: UIImage? = nil
     @Published var existingAvatarUrl: String? = nil
     private var email: String = ""
+    /// The user being edited, so saving keeps the fields this screen does not show (interests).
+    private var originalUser = UserModel()
+    /// True from `populate` until `endEditing`. The view model outlives the Edit screen, which
+    /// is rebuilt when an iPad rotates, so this tells it to keep the draft instead of reloading.
+    @Published private(set) var isEditing = false
     @Published var isLoading: Bool = false
     @Published var errorMessage: String = ""
     @Published var isSaveSuccess: Bool = false
@@ -22,12 +27,22 @@ class EditProfileViewModel: ObservableObject {
     }
 
     func populate(from user: UserModel) {
+        originalUser = user
+        isEditing = true
+        // The same view model serves every visit to Edit, so a past save must not count for this one.
+        isSaveSuccess = false
+        errorMessage = ""
+        selectedAvatar = nil
         firstName = user.firstName
         lastName = user.lastName
         email = user.email
         phone = user.phone
         dateOfBirth = user.dateOfBirth
         existingAvatarUrl = user.avatarUrl
+    }
+
+    func endEditing() {
+        isEditing = false
     }
 
     var isValid: Bool {
@@ -60,7 +75,7 @@ class EditProfileViewModel: ObservableObject {
                 phone: phone,
                 dateOfBirth: dateOfBirth
             )
-            var model = UserModel()
+            var model = originalUser
             model.firstName = firstName.trimmingCharacters(in: .whitespaces)
             model.lastName = lastName.trimmingCharacters(in: .whitespaces)
             model.email = email

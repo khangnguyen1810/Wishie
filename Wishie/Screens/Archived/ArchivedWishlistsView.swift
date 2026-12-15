@@ -10,21 +10,29 @@ struct ArchivedWishlistsView: View {
     @StateObject private var viewModel = ArchivedWishlistsViewModel()
     @State private var selectedWishlistId: String?
     @State private var showDeleteConfirm = false
+    /// False inside the iPad profile split, where the screen is a section and not a pushed page.
+    private let showsBackButton: Bool
+
+    init(showsBackButton: Bool = true) {
+        self.showsBackButton = showsBackButton
+    }
 
     var body: some View {
         BaseWishieScreen {
             TopAppBar {
-                Circle()
-                    .fill(.lightYellow)
-                    .frame(width: 40, height: 40)
-                    .overlay {
-                        Image("back_icon")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 17)
-                    }
-                    .onTapGesture { dismiss() }
-                    .padding(.trailing, 10)
+                if showsBackButton {
+                    Circle()
+                        .fill(.lightYellow)
+                        .frame(width: 40, height: 40)
+                        .overlay {
+                            Image("back_icon")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 17)
+                        }
+                        .onTapGesture { dismiss() }
+                        .padding(.trailing, 10)
+                }
             } center: {
                 Text("Archived wishlists")
                     .font(.wishies(.bold, 20))

@@ -1,173 +1,34 @@
-import SwiftUI
-import DotLottie
-import SDWebImageSwiftUI
+//
+//  EditProfileView.swift
+//  Wishie
+//
 
+import SwiftUI
+
+/// Edit profile. The photo card and fields are shared; the frame around them depends on where it shows:
+/// - iPhone (and iPad portrait): the usual top bar, with Save pinned at the bottom.
+/// - Beside the iPad profile sidebar (`usesPaneLayout`): a back link and a large heading, with Save in
+///   the header, where the keyboard never covers it. The parent sets the width and side insets.
 struct EditProfileView: View {
-    let userModel: UserModel
+    let user: UserModel
     @ObservedObject var viewModel: EditProfileViewModel
-    @State private var showDatePicker: Bool = false
-    @State private var isInitializing: Bool = false
+    var usesPaneLayout = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        BaseWishieScreen {
-            TopAppBar {
-                Circle()
-                    .fill(.lightYellow)
-                    .frame(width: 40, height: 40)
-                    .overlay {
-                        Image("back_icon")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 17)
-                    }
-                    .onTapGesture {
-                        dismiss()
-                    }
-            } center: {
-                Text("Edit Profile")
-                    .font(.wishies(.bold, 20))
-                    .foregroundStyle(.black)
+        // One view for both frames, so an iPad rotation swaps the frame but keeps this screen.
+        Group {
+            if usesPaneLayout {
+                paneLayout
+            } else {
+                phoneLayout
             }
-        } content: {
-            ScrollView {
-                VStack(spacing: 24) {
-                    ImagePickerBox(height: 100, selectedImage: $viewModel.selectedAvatar) {
-                        if let avatar = viewModel.selectedAvatar {
-                            Image(uiImage: avatar)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 100, height: 100)
-                                .clipShape(Circle())
-                        } else if let url = viewModel.existingAvatarUrl, !url.isEmpty {
-                            WishieWebImage(url: url)
-                                .transition(.fade(duration: 0.25))
-                                .frame(width: 100, height: 100)
-                                .clipped()
-                                .clipShape(Circle())
-                        } else {
-                            Circle()
-                                .fill(.lightYellow)
-                                .frame(width: 100, height: 100)
-                                .overlay {
-                                    Image("user")
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(width: 50)
-                                }
-                        }
-                    }
-                    .padding(.top, 20)
-
-                    if !viewModel.errorMessage.isEmpty {
-                        Text(viewModel.errorMessage)
-                            .font(.wishies(.regular, 15))
-                            .foregroundStyle(.wishiePink)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 16)
-                    }
-
-                    VStack(spacing: 24) {
-                        HStack {
-                            VStack(spacing: 8) {
-                                Text("First Name")
-                                    .font(.wishies(.bold, 17))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                
-                                TextField("First name", text: $viewModel.firstName)
-                                    .font(.wishies(.regular, 17))
-                                    .textInputAutocapitalization(.never)
-                                    .padding(.horizontal, 15)
-                                    .frame(height: 56)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 15)
-                                            .fill(.lightYellow)
-                                    )
-                            }
-                            
-                            VStack {
-                                Text("Last Name")
-                                    .font(.wishies(.bold, 17))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                TextField("Last name", text: $viewModel.lastName)
-                                    .font(.wishies(.regular, 17))
-                                    .padding(.horizontal, 15)
-                                    .textInputAutocapitalization(.never)
-                                    .frame(height: 56)
-                                    .background {
-                                        RoundedRectangle(cornerRadius: 15)
-                                            .fill(.lightYellow)
-                                        
-                                    }
-                            }
-                        }
-                        VStack {
-                            Text("Phone")
-                                .font(.wishies(.bold, 17))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            TextField("Phone", text: $viewModel.phone)
-                                .font(.wishies(.regular, 17))
-                                .padding(.horizontal, 15)
-                                .textInputAutocapitalization(.never)
-                                .keyboardType(.phonePad)
-                                .frame(height: 56)
-                                .background {
-                                    RoundedRectangle(cornerRadius: 15)
-                                        .fill(.lightYellow)
-                                        
-                                }
-                        }
-
-                        VStack {
-                            Text("Email")
-                                .font(.wishies(.bold, 17))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Text(userModel.email.isEmpty ? "-" : userModel.email)
-                                .font(.wishies(.regular, 17))
-                                .padding(.horizontal, 15)
-                                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-                                .background {
-                                    RoundedRectangle(cornerRadius: 15)
-                                        .fill(.lightGrey.opacity(0.4))
-                                }
-                        }
-
-                        VStack {
-                            Text("Date of Birth")
-                                .font(.wishies(.bold, 17))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            DateInputView(isCreating: $showDatePicker , date: $viewModel.dateOfBirth)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                }
-                .padding(.vertical, 10)
-            }
-
-            WishieButton(
-                title: "Save",
-                enabled: !viewModel.isLoading,
-                filColor: .wishiePink,
-                titleColor: .black
-            ) {
-                Task {
-                    await viewModel.saveProfile()
-                }
-            }
-            .padding(.horizontal,16)
-            .padding(.bottom, 20)
         }
         .showFullScreenDialog($viewModel.isLoading)
-        .showFullScreenDialog($isInitializing)
         .onAppear {
-            if userModel.firstName.isEmpty {
-                isInitializing = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    viewModel.populate(from: userModel)
-                    isInitializing = false
-                }
-            } else {
-                viewModel.populate(from: userModel)
+            // A draft already in progress came across an iPad rotation: keep it.
+            if !viewModel.isEditing {
+                viewModel.populate(from: user)
             }
         }
         .onChange(of: viewModel.isSaveSuccess) { _, success in
@@ -175,5 +36,303 @@ struct EditProfileView: View {
                 dismiss()
             }
         }
+    }
+
+    private var form: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            if !viewModel.errorMessage.isEmpty {
+                ProfileEditErrorBanner(message: viewModel.errorMessage)
+            }
+            photoCard
+            details
+        }
+    }
+
+    private func save() {
+        hideKeyboard()
+        Task { await viewModel.saveProfile() }
+    }
+
+    // MARK: Phone layout
+
+    private var phoneLayout: some View {
+        BaseWishieScreen {
+            TopAppBar {
+                Button {
+                    dismiss()
+                } label: {
+                    Circle()
+                        .fill(.lightYellow)
+                        .frame(width: 40, height: 40)
+                        .overlay {
+                            Image("back_icon")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 17)
+                        }
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Back")
+            } center: {
+                Text("Edit Profile")
+                    .font(.wishies(.bold, 20))
+                    .foregroundStyle(.black)
+                    .accessibilityAddTraits(.isHeader)
+            }
+        } content: {
+            ScrollView {
+                form
+                    .padding(.horizontal, 6)
+                    .padding(.top, 16)
+                    .padding(.bottom, 24)
+            }
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
+
+            WishieButton(
+                title: "Save",
+                enabled: !viewModel.isLoading,
+                filColor: .wishiePink,
+                titleColor: .black,
+                action: save
+            )
+            .padding(.horizontal, 6)
+            .padding(.bottom, 20)
+        }
+    }
+
+    // MARK: Pane layout (iPad split)
+
+    private var paneLayout: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 8) {
+                    paneBackButton
+                    paneHeader
+                }
+                form
+            }
+            .padding(.top, 20)
+            .padding(.bottom, 36)
+        }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        .navigationBarBackButtonHidden()
+    }
+
+    private var paneBackButton: some View {
+        Button {
+            dismiss()
+        } label: {
+            HStack(spacing: 10) {
+                Image("back_icon")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 15)
+                Text("Profile")
+                    .font(.wishies(.bold, 15, relativeTo: .subheadline))
+            }
+            .foregroundStyle(Color.darkGrey)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Back to profile")
+    }
+
+    private var paneHeader: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Edit profile")
+                    .font(.wishiesDisplay(.extraBold, 34, relativeTo: .largeTitle))
+                    .foregroundStyle(Color.obInk)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Friends see your name and photo on the lists you share.")
+                    .font(.wishies(.regular, 15, relativeTo: .subheadline))
+                    .foregroundStyle(Color.darkGrey)
+            }
+            Spacer(minLength: 8)
+            paneSaveButton
+        }
+    }
+
+    private var paneSaveButton: some View {
+        let isEnabled = viewModel.isValid && !viewModel.isLoading
+        return Button(action: save) {
+            Text("Save")
+                .font(.wishies(.bold, 16, relativeTo: .body))
+                .foregroundStyle(Color.wishieWhite)
+                .padding(.horizontal, 24)
+                .frame(minHeight: 44)
+                .background(Capsule().fill(Color.obInk))
+                .opacity(isEnabled ? 1 : 0.4)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .accessibilityHint(viewModel.isValid ? "" : "Enter your first and last name to save")
+    }
+
+    // MARK: Photo
+
+    private var photoCard: some View {
+        ImagePickerBox(height: 88, selectedImage: $viewModel.selectedAvatar) {
+            // The Change pill only when the copy still fits on one line beside it (iPad);
+            // on a phone the whole card and the camera badge already say it is tappable.
+            ViewThatFits(in: .horizontal) {
+                photoRow(showsChangeLabel: true)
+                photoRow(showsChangeLabel: false)
+            }
+            .padding(20)
+            .background(RoundedRectangle(cornerRadius: 24).fill(Color.wishieWhite))
+            .contentShape(RoundedRectangle(cornerRadius: 24))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Profile photo")
+        .accessibilityHint("Choose a new photo")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private func photoRow(showsChangeLabel: Bool) -> some View {
+        HStack(spacing: 18) {
+            avatar
+                .overlay(alignment: .bottomTrailing) {
+                    Circle()
+                        .fill(Color.obInk)
+                        .frame(width: 30, height: 30)
+                        .overlay {
+                            Image(systemName: "camera.fill")
+                                .font(.wishiesSymbol(13, weight: .semibold))
+                                .foregroundStyle(Color.wishieWhite)
+                        }
+                        .overlay(Circle().strokeBorder(Color.wishieWhite, lineWidth: 2))
+                }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Profile photo")
+                    .font(.wishies(.bold, 17, relativeTo: .headline))
+                    .foregroundStyle(Color.obInk)
+                Text("Tap to choose a new one from your photos.")
+                    .font(.wishies(.regular, 14, relativeTo: .subheadline))
+                    .foregroundStyle(Color.darkGrey)
+                    .multilineTextAlignment(.leading)
+                    // Kept to one line beside the pill, so ViewThatFits drops the pill rather than wrap.
+                    .fixedSize(horizontal: showsChangeLabel, vertical: false)
+            }
+            Spacer(minLength: 8)
+            if showsChangeLabel {
+                Text("Change")
+                    .font(.wishies(.bold, 15, relativeTo: .subheadline))
+                    .foregroundStyle(Color.obInk)
+                    .padding(.horizontal, 18)
+                    .frame(minHeight: 44)
+                    .background(Capsule().strokeBorder(Color.obInk.opacity(0.14), lineWidth: 1.5))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var avatar: some View {
+        if let image = viewModel.selectedAvatar {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 88, height: 88)
+                .clipShape(Circle())
+        } else {
+            ProfileAvatar(avatarUrl: viewModel.existingAvatarUrl, size: 88)
+        }
+    }
+
+    // MARK: Details
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Your details")
+                .font(.wishies(.bold, 17, relativeTo: .headline))
+                .foregroundStyle(Color.obInk)
+                .accessibilityAddTraits(.isHeader)
+
+            HStack(alignment: .top, spacing: 14) {
+                WishieTextField("First name", text: $viewModel.firstName, kind: .firstName)
+                WishieTextField("Last name", text: $viewModel.lastName, kind: .lastName)
+            }
+            WishieTextField("Phone", text: $viewModel.phone, kind: .phone)
+            WishieBirthdayField(date: $viewModel.dateOfBirth, label: "Date of birth")
+            readOnlyEmail
+        }
+    }
+
+    private var readOnlyEmail: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Email")
+                .font(.wishies(.bold, 15))
+                .foregroundStyle(Color.obInk)
+                .accessibilityHidden(true)
+            HStack(spacing: 10) {
+                Text(user.email.isEmpty ? "-" : user.email)
+                    .font(.wishies(.regular, 17))
+                    .foregroundStyle(Color.darkGrey)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 8)
+                Image(systemName: "lock.fill")
+                    .font(.wishiesSymbol(14, weight: .semibold))
+                    .foregroundStyle(Color.darkGrey)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 56)
+            .background(RoundedRectangle(cornerRadius: 16).fill(Color.obInk.opacity(0.04)))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.obInk.opacity(0.08), lineWidth: 1.5))
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Email, \(user.email), can't be changed")
+            Text("You log in with this email, so it can't be changed here.")
+                .font(.wishies(.medium, 13, relativeTo: .footnote))
+                .foregroundStyle(Color.darkGrey)
+        }
+    }
+}
+
+private struct ProfileEditErrorBanner: View {
+    let message: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.circle.fill")
+                .font(.wishiesSymbol(16, weight: .semibold))
+                .accessibilityHidden(true)
+            Text(message)
+                .font(.wishies(.medium, 15, relativeTo: .subheadline))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .foregroundStyle(Color.obError)
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Color.obError.opacity(0.08)))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+#Preview("iPad pane", traits: .fixedLayout(width: 640, height: 900)) {
+    var user = UserModel()
+    user.firstName = "Teser"
+    user.lastName = "Tan"
+    user.email = "test@example.com"
+    user.phone = "0834391858"
+    return NavigationStack {
+        EditProfileView(user: user, viewModel: EditProfileViewModel(), usesPaneLayout: true)
+            .padding(.horizontal, 40)
+            .background(Color.lightYellow1)
+    }
+}
+
+#Preview("iPhone") {
+    var user = UserModel()
+    user.firstName = "Teser"
+    user.lastName = "Tan"
+    user.email = "test@example.com"
+    return NavigationStack {
+        EditProfileView(user: user, viewModel: EditProfileViewModel())
     }
 }

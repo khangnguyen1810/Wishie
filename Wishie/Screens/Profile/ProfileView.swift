@@ -9,6 +9,9 @@ struct ProfileView: View {
     @State private var path: [Route] = []
     /// Used only by the split layout; the stacked layout pushes sections instead.
     @State private var selectedSection: ProfileSection = .personalInfo
+    /// Sections and pushed screens report saves here, so the overlay dims the whole window and
+    /// not only the reading column beside the iPad sidebar.
+    @StateObject private var loadingHost = FullScreenLoadingHost()
 
     var body: some View {
         GeometryReader { proxy in
@@ -53,6 +56,7 @@ struct ProfileView: View {
                 authViewModel.userInfo = updated
             }
         }
+        .hostsFullScreenLoading(loadingHost)
         .showFullScreenDialog($authViewModel.isShowProgress)
     }
 

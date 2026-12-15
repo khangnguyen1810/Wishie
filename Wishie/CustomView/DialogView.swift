@@ -114,18 +114,16 @@ extension View {
         showCancel: Bool = false,
         onOk: (() -> Void)? = nil,
         onCancel: (() -> Void)? = nil) -> some View {
-            self.overlay {
-                if isPresented.wrappedValue {
-                    DialogView(
-                        isShowDialog: isPresented,
-                        errorTitle: title,
-                        errorMessage: message,
-                        showCancel: showCancel,
-                        onConfirm: onOk,
-                        onCancel: onCancel
-                    )
-                }
-            }
+            modifier(
+                FullScreenDialogModifier(
+                    isPresented: isPresented,
+                    title: title,
+                    message: message,
+                    showCancel: showCancel,
+                    onOk: onOk,
+                    onCancel: onCancel
+                )
+            )
         }
     func showFullScreenDialog(_ isPresented: Binding<Bool>) -> some View {
         modifier(FullScreenLoadingModifier(isPresented: isPresented))

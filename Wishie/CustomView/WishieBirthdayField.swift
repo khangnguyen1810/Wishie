@@ -8,6 +8,7 @@ import SwiftUI
 /// The Sign up birthday field. Looks like an `WishieTextField`; tapping it opens a date picker sheet.
 struct WishieBirthdayField: View {
     @Binding var date: Date
+    var label = "Birthday"
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -23,7 +24,7 @@ struct WishieBirthdayField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Birthday")
+            Text(label)
                 .font(.wishies(.bold, 15))
                 .foregroundStyle(Color("obInk"))
                 .accessibilityHidden(true)
@@ -41,14 +42,14 @@ struct WishieBirthdayField: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Birthday")
+            .accessibilityLabel(label)
             .accessibilityValue(formattedDate)
             .accessibilityIdentifier("auth.field.birthday")
         }
         .sheet(isPresented: $showPicker) {
             VStack(spacing: 16) {
                 DatePicker(
-                    "Birthday",
+                    label,
                     selection: $draft,
                     displayedComponents: .date)
                     .datePickerStyle(.wheel)

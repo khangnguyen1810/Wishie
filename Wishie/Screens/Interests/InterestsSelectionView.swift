@@ -6,16 +6,20 @@ struct InterestsSelectionView: View {
     @StateObject private var viewModel: InterestsViewModel
     @Environment(\.dismiss) private var dismiss
     private let isOnboarding: Bool
+    /// Set when the screen is shown in place inside the iPad profile split instead of being pushed:
+    /// there is nothing to go back to, and dismissing would close the whole profile.
+    private let onSaved: (() -> Void)?
 
-    init(isOnboarding: Bool = true) {
+    init(isOnboarding: Bool = true, onSaved: (() -> Void)? = nil) {
         self.isOnboarding = isOnboarding
+        self.onSaved = onSaved
         _viewModel = StateObject(wrappedValue: InterestsViewModel())
     }
 
     var body: some View {
         BaseWishieScreen {
             TopAppBar {
-                if !isOnboarding {
+                if !isOnboarding && onSaved == nil {
                     Circle()
                         .fill(.lightYellow)
                         .frame(width: 40, height: 40)
@@ -89,7 +93,13 @@ struct InterestsSelectionView: View {
                     rootNavigationCoordinator.completeInterestsSetup()
                 } else {
                     authViewModel.userInfo.interests = Array(viewModel.selectedInterestIds)
-                    dismiss()
+                    if let onSaved {
+                        // The screen stays alive in the split, so re-arm it for the next save.
+                        viewModel.isSaveSuccess = false
+                        onSaved()
+                    } else {
+                        dismiss()
+                    }
                 }
             }
         }

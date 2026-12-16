@@ -12,6 +12,8 @@ struct ProfileView: View {
     /// Sections and pushed screens report saves here, so the overlay dims the whole window and
     /// not only the reading column beside the iPad sidebar.
     @StateObject private var loadingHost = FullScreenLoadingHost()
+    /// Same for dialogs, such as Archived's delete confirmation.
+    @StateObject private var dialogHost = FullScreenDialogHost()
 
     var body: some View {
         GeometryReader { proxy in
@@ -57,6 +59,8 @@ struct ProfileView: View {
             }
         }
         .hostsFullScreenLoading(loadingHost)
+        // After loading, so a dialog (such as an error once a save fails) sits above the spinner.
+        .hostsFullScreenDialogs(dialogHost)
         .showFullScreenDialog($authViewModel.isShowProgress)
     }
 

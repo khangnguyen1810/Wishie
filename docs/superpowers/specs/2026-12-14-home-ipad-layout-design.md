@@ -1,6 +1,7 @@
 # Home on iPad: Adaptive Layout
 
-Status: draft, waiting for review.
+Status: in progress. Tasks 1 to 4 of the plan are done. Tasks 5 to 9 remain. See "Progress" in
+`docs/superpowers/plans/2026-12-14-home-ipad-layout.md`.
 
 ## Context
 

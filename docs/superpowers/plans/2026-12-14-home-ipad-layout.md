@@ -10,7 +10,32 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-14-home-ipad-layout-design.md`
 
-**Status (2026-12-14):** Tasks 1 to 5 are being done now. Tasks 6 to 9 (Detail on iPad, `column` grid, `split` sidebar and selection, tutorial and rotation sweep) are deferred to a later session. Until then the app still shows the phone layout on iPad.
+## Progress (2026-12-18)
+
+Done on `feat/home-ipad-layout`:
+
+| Task | Result |
+|------|--------|
+| 1. Spike | Passed, nothing committed. `withTransaction(disablesAnimations) { path = [id] }` with a no-op guard for the same id and `.id(id)` on the destination swaps the list with no push and no leaked state. Not verified: real typing and mid-animation frames (XCUITest can't see them). Check by eye at Task 8. |
+| 2. `WindowLayout` and `HomeSelection` | `4cfe163`. Auth now uses `WindowLayoutMode` and `\.windowLayoutMode`. |
+| 3. `HomeViewModel` sync | `f729014`. `applyUpdatedWishlist`, `entry(for:)`, `showsOverlayOnReload`, and `Bool` results from delete, leave and archive. |
+| 4. Detail reload after add | `558d701`. Also fixes iPhone. |
+
+Not done yet, in this order:
+
+1. **Task 5, one stack with value-based navigation.** This is the next task and has not started. It is the riskiest step for iPhone. At its end the iPhone manual check (Task 5 Step 7) needs a signed-in session, so Khang runs it.
+2. **Task 6**: Detail on iPad (columns, width, optional back, VoiceOver focus).
+3. **Task 7**: the `column` grid.
+4. **Task 8**: the `split` sidebar and selection. It uses the Task 1 mechanism above and the `Bool` results from Task 3.
+5. **Task 9**: tutorial on iPad, then the rotation and resizing sweep.
+
+Until Task 7 the app still shows the phone layout on iPad. The work so far adds tested building blocks and one Detail fix. Nothing on screen changes on iPad yet.
+
+Known issues found along the way:
+
+- `AuthViewModelGoogleLoginTests` (`cancelDoesNotShowErrorDialog`, `failureShowsErrorDialogWithMessage`) fail in full `WishieTests` runs. They also fail on `2eddaff`, before this branch. The tests wait a fixed 200ms and lose that race under load, though they pass when run alone. Fix them in a separate `fix/` PR.
+- The name `iPhone 17 Pro` may not resolve as a destination. Pass the simulator by id (`xcrun simctl list devices available`).
+- Minor review notes, for later: `HomeViewModel`'s delete, leave and archive return `true` even if the follow-up reload fails. The archive result has no test. A reload that is in flight can overwrite a list just applied from Detail.
 
 ## Global Constraints
 

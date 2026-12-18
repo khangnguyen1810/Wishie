@@ -195,12 +195,14 @@ struct HomeCompactCard: View {
     let owner: UserModel
     let isOwnList: Bool
     let currentUserId: String?
+    /// The list open beside the iPad sidebar.
+    var isSelected: Bool = false
 
     private var summary: HomeCardSummary { HomeCardSummary(wishlist: wishlist, currentUserId: currentUserId) }
     private var theme: GradientTheme { wishlist.theme }
 
     var body: some View {
-        WishlistCompactCardShell(theme: theme) {
+        WishlistCompactCardShell(theme: theme, isSelected: isSelected) {
             mosaic
             VStack(alignment: .leading, spacing: 2) {
                 if !isOwnList {
@@ -249,10 +251,20 @@ struct HomeCompactCard: View {
 }
 
 /// Chrome of a compact wishlist card (Home rows, join preview): soft theme fill, 22pt radius and
-/// theme ink text around an `HStack` of `content`.
+/// theme ink text around an `HStack` of `content`. Selected, it takes the featured card's look
+/// (primary fill, white text) plus an outline, so colour is not the only cue.
 struct WishlistCompactCardShell<Content: View>: View {
     let theme: GradientTheme
-    @ViewBuilder let content: Content
+    let isSelected: Bool
+    let content: Content
+
+    init(theme: GradientTheme, isSelected: Bool = false, @ViewBuilder content: () -> Content) {
+        self.theme = theme
+        self.isSelected = isSelected
+        self.content = content()
+    }
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 22, style: .continuous) }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -260,11 +272,16 @@ struct WishlistCompactCardShell<Content: View>: View {
         }
         .padding(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 14))
         .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(Color(hex: theme.soft))
+            shape.fill(Color(hex: isSelected ? theme.primary : theme.soft))
         )
-        .foregroundStyle(Color(hex: theme.ink))
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay {
+            if isSelected {
+                shape.strokeBorder(Color.obInk, lineWidth: 3)
+            }
+        }
+        .foregroundStyle(isSelected ? Color.white : Color(hex: theme.ink))
+        .contentShape(shape)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -417,6 +434,7 @@ private func previewMoodboardWishlist() -> WishlistModel {
         VStack(spacing: 16) {
             HomeFeaturedCard(wishlist: wishlist, owner: UserModel(), isOwnList: true, currentUserId: "u1")
             HomeCompactCard(wishlist: wishlist, owner: UserModel(), isOwnList: true, currentUserId: "u1")
+            HomeCompactCard(wishlist: wishlist, owner: UserModel(), isOwnList: true, currentUserId: "u1", isSelected: true)
         }
         .padding(20)
     }

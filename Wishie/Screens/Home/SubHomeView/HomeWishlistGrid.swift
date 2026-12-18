@@ -5,13 +5,18 @@
 
 import SwiftUI
 
-/// Measurements of Home's `column` layout (iPad portrait).
+/// Measurements of Home's iPad layouts: `column` (portrait) and `split` (landscape).
 enum HomeLayout {
     /// Widest the content column gets, gutters included.
     static let columnMaxWidth: CGFloat = 720
     static let columnGutter: CGFloat = 32
     static let gridSpacing: CGFloat = 24
     static let tabSelectorWidth: CGFloat = 420
+
+    /// `split` (iPad landscape): the sidebar of lists beside the open wishlist.
+    static let sidebarWidth: CGFloat = 340
+    static let sidebarPadding: CGFloat = 20
+    static let sidebarCardSpacing: CGFloat = 12
 
     private static let tiltDegrees: [Double] = [-1, 1, 0.8, -0.8]
 

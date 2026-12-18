@@ -31,6 +31,11 @@ struct HomeView: View {
     @State private var homeAppeared: Bool = false
     /// Mirrors the mode measured in `body`, so the sheet and the root can size by it.
     @State private var layoutMode: WindowLayoutMode = .phone
+    /// `split` only: the list Create's "Back to Home" asked to open, consumed by automatic selection.
+    @State private var createdWishlistId: String?
+    /// `split` only: held while the lists reload after "You're no longer in this list", so the
+    /// automatic selection can't reopen that list from the stale copy.
+    @State private var isReselectionHeld = false
     enum HomeTab {
         case myList
         case friendsList
@@ -100,11 +105,37 @@ struct HomeView: View {
         )
     }
 
+    private var showsSidebar: Bool {
+        HomeSelection.showsSidebar(mode: layoutMode, path: path)
+    }
+
+    private var autoSelectionInput: HomeAutoSelectionInput {
+        HomeAutoSelectionInput(
+            mode: layoutMode,
+            path: path,
+            isListReady: homeViewModel.loadState == .loaded && !isReselectionHeld,
+            isTutorialActive: !hasSeenHomeTutorial,
+            tabWishlists: currentWishlists.map(\.0),
+            createdWishlistId: createdWishlistId
+        )
+    }
+
     private var wishlistActions: HomeWishlistActions {
         HomeWishlistActions(
-            open: { id in path.append(.wishListDetailScreen(wishlistId: id, isFromInfo: false)) },
+            open: { id in
+                if layoutMode == .split {
+                    select(id)
+                } else {
+                    path.append(.wishListDetailScreen(wishlistId: id, isFromInfo: false))
+                }
+            },
             editInfo: { entry in path.append(.editWishlistInfo(wishlistId: entry.0.id, user: entry.1)) },
-            archive: { id in Task { await homeViewModel.archiveWishlist(wishlistId: id) } },
+            archive: { id in
+                Task {
+                    guard await homeViewModel.archiveWishlist(wishlistId: id) else { return }
+                    closeIfOpen(id)
+                }
+            },
             delete: { entry in
                 selectedWishlist = entry
                 showDeleteConfirm = true
@@ -120,6 +151,14 @@ struct HomeView: View {
         GeometryReader { proxy in
             let mode = WindowLayout.mode(for: proxy.size.width)
             HStack(spacing: 0) {
+                if HomeSelection.showsSidebar(mode: mode, path: path) {
+                    sidebar
+                        .frame(width: HomeLayout.sidebarWidth)
+                        // VoiceOver reads the lists first, then the open wishlist.
+                        .accessibilitySortPriority(1)
+                }
+                // The one call site of the stack in every mode: rotation changes what surrounds it,
+                // never its identity, so the open Detail keeps its state.
                 NavigationStack(path: $path) {
                     homeRoot
                         .navigationDestination(for: Route.self) { route in
@@ -127,8 +166,24 @@ struct HomeView: View {
                         }
                 }
             }
+            .accessibilityElement(children: .contain)
             .environment(\.windowLayoutMode, mode)
-            .onChange(of: mode, initial: true) { _, newMode in layoutMode = newMode }
+            .onChange(of: mode, initial: true) { _, newMode in
+                layoutMode = newMode
+                // In `split` Home never leaves the screen, so only the first load may cover it.
+                homeViewModel.showsOverlayOnReload = newMode != .split
+            }
+        }
+        .onChange(of: autoSelectionInput, initial: true) { _, input in
+            guard let id = HomeSelection.automaticSelection(input) else { return }
+            select(id)
+            createdWishlistId = nil
+        }
+        .onChange(of: showsSidebar) { _, isShown in
+            // A full-window screen (Create, join, Edit info, Archived) just closed: it may have
+            // changed the lists, and in `split` Home's root never reappears to reload them.
+            guard isShown, hasLoadedOnce else { return }
+            Task { await homeViewModel.getListWishlist(showLoading: false) }
         }
         .onChange(of: coordinator.pendingLink) { _, _ in
             applyPendingLink()
@@ -196,8 +251,9 @@ struct HomeView: View {
         )
         .showDialogIfNeeded($showDeleteConfirm, title: "Are you sure to delete it?", message: "When you delete this wishlist, you can't recover it again.", onOk: {
             Task {
-                guard let wishlist = selectedWishlist else { return }
-                await homeViewModel.deleteWishlist(wishlistId: wishlist.0.id)
+                guard let id = selectedWishlist?.0.id,
+                      await homeViewModel.deleteWishlist(wishlistId: id) else { return }
+                closeIfOpen(id)
             }
             showDeleteConfirm = false
         }, onCancel: {
@@ -205,8 +261,9 @@ struct HomeView: View {
         })
         .showDialogIfNeeded($showLeaveConfirm, title: "Are you sure to leave this wishlist?", message: "Any gifts you picked in this list will be unpicked so others can choose them. You can join this wishlist later, please come back :3", showCancel: true, onOk: {
             Task {
-                guard let wishlist = selectedWishlist else { return }
-                await homeViewModel.leaveWishlist(wishlistId: wishlist.0.id)
+                guard let id = selectedWishlist?.0.id,
+                      await homeViewModel.leaveWishlist(wishlistId: id) else { return }
+                closeIfOpen(id)
             }
             showLeaveConfirm = false
         }, onCancel: {
@@ -217,7 +274,32 @@ struct HomeView: View {
         .showDialogIfNeeded($homeViewModel.isShowError, title: "Something went wrong", message: homeViewModel.errorMessage)
     }
 
+    /// The stack's root: the list or grid, or in `split` the empty pane under the open wishlist.
+    /// The ZStack keeps one identity across modes, so rotating doesn't fire appear/disappear.
     private var homeRoot: some View {
+        ZStack {
+            if layoutMode == .split {
+                HomeDetailPlaceholder(isLoading: listContent == .loading)
+            } else {
+                homeList
+            }
+        }
+        .onAppear {
+            homeAppeared = true
+            // Coming back from a pushed screen: lists may have changed there. The first load
+            // belongs to the `.task` above, so launch doesn't load twice. `split` reloads when the
+            // sidebar returns instead, since this root sits under the open wishlist.
+            guard hasLoadedOnce, layoutMode != .split else { return }
+            Task { await homeViewModel.getListWishlist() }
+        }
+        .onDisappear {
+            // In `split` the sidebar stays on screen, so its entrance must not replay.
+            guard layoutMode != .split else { return }
+            homeAppeared = false
+        }
+    }
+
+    private var homeList: some View {
         BaseWishieScreen(
             background: {
                 Color.obScreenBg
@@ -256,15 +338,59 @@ struct HomeView: View {
             },
             contentPadding: 0
         )
-        .onAppear {
-            homeAppeared = true
-            // Coming back from a pushed screen: lists may have changed there. The first load
-            // belongs to the `.task` above, so launch doesn't load twice.
-            guard hasLoadedOnce else { return }
-            Task { await homeViewModel.getListWishlist() }
+    }
+
+    /// The `split` sidebar: today's greeting and tabs above the lists as compact cards.
+    private var sidebar: some View {
+        HomeSidebar {
+            VStack(spacing: 0) {
+                HomeTopBar(
+                    firstName: authViewModel.userInfo.firstName,
+                    subtitle: headerSubtitle,
+                    homeAppeared: homeAppeared,
+                    onAddTapped: { activeSheet = .add },
+                    onProfileTapped: { isShowProfile = true },
+                    avatarUrl: authViewModel.userInfo.avatarUrl ?? ""
+                )
+                // The bar insets itself 10pt; the sidebar's own padding already sets the edge.
+                .padding(.horizontal, -10)
+                HomeTabSelector(selectedTab: $selectedTab, animation: animation)
+                    .animation(.spring(response: 0.25, dampingFraction: 0.8), value: selectedTab)
+                    .opacity(homeAppeared ? 1 : 0)
+                    .offset(y: homeAppeared ? 0 : 26)
+                    .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.5).delay(0.18), value: homeAppeared)
+                    .padding(.top, 8)
+                    .padding(.bottom, 18)
+            }
+        } list: {
+            sidebarListArea
+        } onArchivedTapped: {
+            path.append(.archivedWishlists)
         }
-        .onDisappear {
-            homeAppeared = false
+        // A widget link at launch can cover the root before it ever appears, so the sidebar
+        // starts the entrance itself.
+        .onAppear { homeAppeared = true }
+    }
+
+    @ViewBuilder
+    private var sidebarListArea: some View {
+        switch listContent {
+        case .list:
+            HomeSidebarList(
+                entries: orderedWishlists,
+                selectedId: HomeSelection.openWishlistId(in: path),
+                isOwnList: selectedTab == .myList,
+                currentUserId: currentUserId,
+                tutorialExample: tutorialExample,
+                animation: animation,
+                homeAppeared: homeAppeared,
+                tab: selectedTab,
+                actions: wishlistActions,
+                onRefresh: refreshList
+            )
+        case .loading, .failed, .empty:
+            listArea
+                .padding(.horizontal, HomeLayout.sidebarPadding)
         }
     }
 
@@ -324,7 +450,11 @@ struct HomeView: View {
         case .scanQRCode:
             ScanQRScreen(path: $path)
         case .createSuccess(wishlist: let wishlist):
-            CreateWishlistSuccessScreen(path: $path, wishlist: wishlist)
+            CreateWishlistSuccessScreen(path: $path, wishlist: wishlist, onBackToHome: { id in
+                // Only `split` opens the new list; elsewhere "Back to Home" means the list or grid.
+                guard layoutMode == .split else { return }
+                createdWishlistId = id
+            })
         case .qrCodeScreen(wishlistId: let id):
             WishlistQRCodeView(wishlistId: id)
         case .wishListInfoScreen(let preview):
@@ -346,9 +476,8 @@ struct HomeView: View {
             wishlistId: wishlistId,
             wishlist: entry?.0,
             owner: entry?.1,
-            onClose: { _ in
-                path = HomeSelection.pathAfterClosingDetail(path)
-            },
+            showsBackButton: !showsSidebar,
+            onClose: { reason in closeDetail(reason) },
             onWishlistChange: { homeViewModel.applyUpdatedWishlist($0) }
         )
         // A new identity per list, so nothing typed or presented in one list leaks into the next.
@@ -361,17 +490,59 @@ struct HomeView: View {
         ))
     }
 
+    /// `split`: opens a wishlist in the pane by replacing the path, without a push animation.
+    /// The destination's `.id` gives each list fresh state, so fast taps never show the previous
+    /// list's sheet or dialog.
+    private func select(_ id: String) {
+        guard HomeSelection.openWishlistId(in: path) != id else { return }
+        replacePathWithoutAnimation([.wishListDetailScreen(wishlistId: id, isFromInfo: false)])
+    }
+
+    /// After deleting, archiving or leaving a list: if it is the open one, close it so the pane
+    /// never keeps showing it. The view model has already reloaded, so reselection uses fresh lists.
+    private func closeIfOpen(_ id: String) {
+        guard HomeSelection.openWishlistId(in: path) == id else { return }
+        replacePathWithoutAnimation([])
+    }
+
+    private func replacePathWithoutAnimation(_ newPath: [Route]) {
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { path = newPath }
+    }
+
+    private func closeDetail(_ reason: WishlistDetailCloseReason) {
+        let isSplit = layoutMode == .split
+        switch reason {
+        case .back:
+            path = HomeSelection.pathAfterClosingDetail(path)
+        case .noLongerMember where isSplit:
+            // Hold reselection until the reload drops this list; elsewhere Home's root reloads
+            // when it reappears.
+            isReselectionHeld = true
+            replacePathWithoutAnimation(HomeSelection.pathAfterClosingDetail(path))
+            Task {
+                await homeViewModel.getListWishlist(showLoading: false)
+                isReselectionHeld = false
+            }
+        case .noLongerMember:
+            path = HomeSelection.pathAfterClosingDetail(path)
+        }
+    }
+
     private func applyPendingLink() {
         guard let link = coordinator.consumePendingLink() else { return }
         // Clear anything covering Home so the widget tap lands visibly and repeated links don't stack.
         activeSheet = nil
         isShowProfile = false
-        path = []
         switch link {
+        case .wishlist(let id) where layoutMode == .split:
+            // Opens in the pane like a sidebar tap, even when the list isn't loaded yet.
+            replacePathWithoutAnimation([.wishListDetailScreen(wishlistId: id, isFromInfo: false)])
         case .wishlist(let id):
-            path.append(Route.wishListDetailScreen(wishlistId: id, isFromInfo: false))
+            path = [.wishListDetailScreen(wishlistId: id, isFromInfo: false)]
         case .create:
-            path.append(Route.createNew)
+            path = [.createNew]
         }
     }
 

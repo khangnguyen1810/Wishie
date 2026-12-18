@@ -290,7 +290,7 @@
 
 - [x] **Step 2: Set the spec status** to "implemented" and note which checks are still open, if any.
 
-- [ ] **Step 3: Commit** `docs: record detail ipad redesign completion and manual checks`
+- [x] **Step 3: Commit** `docs: record detail ipad redesign completion and manual checks`
 
 ## Progress
 
@@ -311,7 +311,9 @@ Deviations from the plan:
 - `WishItemCard` and the wide body dropped the unused `currentUserId`.
 - `WishlistDetailWideBody.onEdit` is optional, and `showsEdit` is computed in the body.
 - Top pick and friends use a private `TopPickRowLayout` for the 1.4 : 1 ratio.
-- On return from Edit info, Detail skips `setInitialWishlist` and reloads silently.
+- Detail applies the `wishlist` it was created with only on its first appearance. Coming back from Edit info (or any pushed screen, iPhone included) it relies on the `.task` reload instead of reapplying that stale copy.
+- The friends circles come from `wishlist.memberProfiles`, not `memberUsers`: `memberUsers` has no ids, so the viewer could not be excluded. Friends without a first name get no circle and count in "+N".
+- The header is one accessibility container with sort priorities, so VoiceOver reads back, title, byline, stats, then Edit and Share QR, while the buttons stay above the title visually.
 
 ### Open manual checks
 
@@ -325,7 +327,6 @@ Deviations from the plan:
 ### Things to look at during the device pass
 
 - The friends card may sit about 6pt low next to `TopPickCard` because of the badge overhang.
-- A cream band shows above the header on top overscroll.
 - The byline jumps from one line to 44pt when it becomes tappable.
-- A long description may push the stat tiles below the title.
+- In `column` the header contents are not capped at 720pt like the sheet; check alignment on device.
 

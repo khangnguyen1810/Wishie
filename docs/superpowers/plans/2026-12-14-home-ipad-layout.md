@@ -12,30 +12,44 @@
 
 ## Progress (2026-12-18)
 
-Done on `feat/home-ipad-layout`:
+All nine tasks are implemented on `feat/home-ipad-layout`. Each task passed its own review, and the whole branch passed a final review. The full `WishieTests` suite passes on iPhone 17 Pro (837 tests).
 
-| Task | Result |
-|------|--------|
-| 1. Spike | Passed, nothing committed. `withTransaction(disablesAnimations) { path = [id] }` with a no-op guard for the same id and `.id(id)` on the destination swaps the list with no push and no leaked state. Not verified: real typing and mid-animation frames (XCUITest can't see them). Check by eye at Task 8. |
-| 2. `WindowLayout` and `HomeSelection` | `4cfe163`. Auth now uses `WindowLayoutMode` and `\.windowLayoutMode`. |
-| 3. `HomeViewModel` sync | `f729014`. `applyUpdatedWishlist`, `entry(for:)`, `showsOverlayOnReload`, and `Bool` results from delete, leave and archive. |
-| 4. Detail reload after add | `558d701`. Also fixes iPhone. |
+| Task | Commits |
+|------|---------|
+| 1. Spike | Passed, nothing committed. `withTransaction(disablesAnimations) { path = [id] }` with a no-op guard for the same id and `.id(id)` on the destination. |
+| 2. `WindowLayout` and `HomeSelection` | `5f115e6` |
+| 3. `HomeViewModel` sync | `7f6320b` |
+| 4. Detail reload after add | `15dff0b`, then `dba9747` (keeps the sheet loading until the reload ends) |
+| 5. One stack, `[Route]` navigation | `232016a` |
+| 6. Detail on iPad | `daf082f` |
+| 7. `column` grid | `62cba5f`, `ce89a70` |
+| 8. `split` sidebar and selection | `bdf29dd`, `c3518c4` (never reopen a closed list from stale data) |
+| 9. Tutorial tooltip on iPad | `8473014` |
+| Final review fix | `8bc5fc0` (iPhone zoom decided once per push) |
 
-Not done yet, in this order:
+Changes from the plan text:
 
-1. **Task 5, one stack with value-based navigation.** This is the next task and has not started. It is the riskiest step for iPhone. At its end the iPhone manual check (Task 5 Step 7) needs a signed-in session, so Khang runs it.
-2. **Task 6**: Detail on iPad (columns, width, optional back, VoiceOver focus).
-3. **Task 7**: the `column` grid.
-4. **Task 8**: the `split` sidebar and selection. It uses the Task 1 mechanism above and the `Bool` results from Task 3.
-5. **Task 9**: tutorial on iPad, then the rotation and resizing sweep.
+- Task 5: zoom only for card taps (`zoomSourceId`), not for deep links or the join flow, so the iPhone keeps today's plain push there.
+- Task 6: `isFromInfo` was removed from `WishlistDetailView`. `HomeSelection.pathAfterClosingDetail` decides how closing pops the stack.
+- Task 7: the grid keeps scroll clipping (no `.scrollClipDisabled()`), and the 32pt gutter sits inside the scroll content, so cards don't draw over the tabs.
+- Task 8: `HomeAutoSelectionInput.excludedWishlistId` replaces `isReselectionHeld`. It also blocks reselection when the follow-up reload fails.
 
-Until Task 7 the app still shows the phone layout on iPad. The work so far adds tested building blocks and one Detail fix. Nothing on screen changes on iPad yet.
+Still to do, by hand with a signed-in session (nobody has run these yet):
 
-Known issues found along the way:
+- [ ] Task 5 Step 7: iPhone regression against the "before" screenshots. Also a widget tap from a cold launch: Detail must not reset when the lists arrive.
+- [ ] Task 7 Step 6: `column` on iPad mini and 11-inch portrait.
+- [ ] Task 8 Step 7: `split` on 11-inch landscape and 13-inch. An edge swipe on the pane must not pop Detail.
+- [ ] Task 9 Steps 2 and 3: the tutorial in all three modes, then the rotation and resizing sweep. Check the tooltip's "arrow down" step on iPad: its height is still estimated at 140pt.
+- [ ] Task 9 Step 5: screenshots for the PR.
 
-- `AuthViewModelGoogleLoginTests` (`cancelDoesNotShowErrorDialog`, `failureShowsErrorDialogWithMessage`) fail in full `WishieTests` runs. They also fail on `2eddaff`, before this branch. The tests wait a fixed 200ms and lose that race under load, though they pass when run alone. Fix them in a separate `fix/` PR.
-- The name `iPhone 17 Pro` may not resolve as a destination. Pass the simulator by id (`xcrun simctl list devices available`).
-- Minor review notes, for later: `HomeViewModel`'s delete, leave and archive return `true` even if the follow-up reload fails. The archive result has no test. A reload that is in flight can overwrite a list just applied from Detail.
+Known follow-ups (not blocking):
+
+- `getListWishlist` is not single-flight. A late, older reload can bring back a list that was just dropped.
+- `HomeView.swift` is about 600 lines. Move the `split` wiring into `HomeView+Split.swift`, and share the pull-to-refresh wrapper used by the phone list, the grid and the sidebar.
+- `StickyHeaderView` back and share are 40pt tap gestures without button traits (this was already the case before the branch).
+- The −10pt paddings that cancel the insets of `BaseWishieScreen` and `HomeTopBar`.
+- `AuthViewModelGoogleLoginTests` can fail under load in full runs. It passed in this session's runs.
+- The name `iPhone 17 Pro` may not resolve as a destination. Pass the simulator by id.
 
 ## Global Constraints
 

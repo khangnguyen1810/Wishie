@@ -4,6 +4,8 @@ protocol KeychainStoring {
     func save(key: String, value: String)
     func load(key: String) -> String?
     func delete(key: String)
+    /// Removes every item this app stored, for a fresh install (see `FreshInstallKeychainReset`).
+    func deleteAll()
 }
 
 extension KeychainManager: KeychainStoring {}

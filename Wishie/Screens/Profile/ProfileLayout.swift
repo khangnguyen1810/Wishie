@@ -35,9 +35,9 @@ enum ProfileLayout {
     /// Keeps the chosen section at a comfortable reading width beside the sidebar.
     static let contentMaxWidth: CGFloat = 560
 
-    /// Same breakpoint as the auth screens, so the whole app switches to two panes at one width.
+    /// Same breakpoint as every other adaptive screen, so the whole app switches to two panes at one width.
     static func usesSplit(for width: CGFloat) -> Bool {
-        width >= AuthLayout.splitMinWidth
+        width >= WindowLayout.splitMinWidth
     }
 
     /// What the split layout shows: the section picked in the sidebar, and what is pushed on top of it.

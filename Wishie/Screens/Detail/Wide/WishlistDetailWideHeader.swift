@@ -1,0 +1,222 @@
+//
+//  WishlistDetailWideHeader.swift
+//  Wishie
+//
+
+import SwiftUI
+
+/// The header of the iPad wishlist detail: action buttons, title, byline and stat tiles.
+struct WishlistDetailWideHeader: View {
+    let title: String
+    let summary: WishlistDetailSummary
+    let theme: GradientTheme
+    let showsBackButton: Bool
+    let showsEdit: Bool
+    let titleFocus: AccessibilityFocusState<Bool>.Binding
+    let onBack: () -> Void
+    let onEdit: () -> Void
+    let onShare: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var isBylineExpanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            buttonRow
+            titleAndStats
+        }
+        .padding(.top, 22)
+        .padding(.horizontal, 32)
+        .padding(.bottom, 56)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            Color(hex: theme.primary).lightened(by: 0.45)
+                .ignoresSafeArea(edges: .top)
+        )
+    }
+
+    // MARK: - Buttons
+
+    private var buttonRow: some View {
+        HStack(spacing: 10) {
+            if showsBackButton {
+                backButton
+            }
+            Spacer(minLength: 0)
+            if showsEdit {
+                pill(icon: "pen", text: "Edit", foreground: Color.obInk, fill: Color.white.opacity(0.7), action: onEdit)
+            }
+            pill(icon: "qr_icon", text: "Share QR", foreground: .white, fill: Color.obInk, action: onShare)
+        }
+        .clearingWindowControls()
+    }
+
+    private var backButton: some View {
+        Button(action: onBack) {
+            Circle()
+                .fill(Color(hex: theme.secondary))
+                .frame(width: 40, height: 40)
+                .overlay {
+                    Image("back_icon")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 17)
+                        .foregroundStyle(.white)
+                }
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Back")
+    }
+
+    private func pill(icon: String, text: String, foreground: Color, fill: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(icon)
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 18, height: 18)
+                Text(text)
+                    .font(.wishies(.bold, 15))
+            }
+            .foregroundStyle(foreground)
+            .padding(.horizontal, 18)
+            .frame(minHeight: 44)
+            .background(Capsule().fill(fill))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Title and stats
+
+    @ViewBuilder
+    private var titleAndStats: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            stackedLayout
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .bottom, spacing: 24) {
+                    titleBlock
+                    Spacer(minLength: 0)
+                    statTiles
+                }
+                stackedLayout
+            }
+        }
+    }
+
+    private var stackedLayout: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            titleBlock
+            statTiles
+        }
+    }
+
+    private var titleBlock: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.wishiesDisplay(.extraBold, 40))
+                .foregroundStyle(Color.obInk)
+                .lineLimit(2)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused(titleFocus)
+            byline
+        }
+    }
+
+    @ViewBuilder
+    private var byline: some View {
+        if isBylineExpanded {
+            bylineButton(isExpanded: true)
+        } else {
+            // Only the one-line form fits when the text isn't truncated; otherwise fall back to the tappable form.
+            ViewThatFits(in: .horizontal) {
+                bylineText.lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                bylineButton(isExpanded: false)
+            }
+        }
+    }
+
+    private var bylineText: Text {
+        Text(summary.bylineText)
+    }
+
+    private func bylineButton(isExpanded: Bool) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.2)) { isBylineExpanded.toggle() }
+        } label: {
+            bylineText
+                .font(.wishies(.medium, 15))
+                .foregroundStyle(Color.obInk)
+                .lineLimit(isExpanded ? nil : 1)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(isExpanded ? "Shows less" : "Shows the full description")
+    }
+
+    private var statTiles: some View {
+        HStack(spacing: 10) {
+            WishlistStatTile(value: "\(summary.itemCount)", label: summary.itemsLabel)
+            WishlistStatTile(value: summary.pickedText, label: "picked")
+            WishlistStatTile(value: summary.dueText, label: "due date")
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(summary.accessibilitySummary)
+    }
+}
+
+#if DEBUG
+private struct HeaderPreviewHost: View {
+    let title: String
+    var description: String = ""
+    var asMember = false
+    var showsBack = false
+    @AccessibilityFocusState private var focus: Bool
+
+    var body: some View {
+        let wishlist = WishlistModel(
+            name: title,
+            description: description,
+            items: [WishlistItem(name: "Book", isPicked: true), WishlistItem(name: "Mug"), WishlistItem(name: "Lamp")],
+            userCreateId: "owner",
+            members: asMember ? ["owner": .owner, "me": .member] : ["owner": .owner]
+        )
+        WishlistDetailWideHeader(
+            title: title,
+            summary: WishlistDetailSummary(wishlist: wishlist, ownerName: "Anna", currentUserId: asMember ? "me" : "owner"),
+            theme: .coral,
+            showsBackButton: showsBack,
+            showsEdit: !asMember,
+            titleFocus: $focus,
+            onBack: {},
+            onEdit: {},
+            onShare: {}
+        )
+    }
+}
+
+private let previewLongDescription = "A long wish for the whole family with lots of details about sizes, colours and where to buy each thing, so nobody gets it wrong."
+
+#Preview("Owner split, short", traits: .fixedLayout(width: 854, height: 300)) {
+    HeaderPreviewHost(title: "Anna's Birthday", description: "Turning 30")
+}
+
+#Preview("Owner split, long name and description", traits: .fixedLayout(width: 854, height: 340)) {
+    HeaderPreviewHost(title: "A very long birthday wishlist name for Anna", description: previewLongDescription)
+}
+
+#Preview("Member column, back", traits: .fixedLayout(width: 720, height: 300)) {
+    HeaderPreviewHost(title: "Anna's Birthday", description: previewLongDescription, asMember: true, showsBack: true)
+}
+
+#Preview("Accessibility XXL", traits: .fixedLayout(width: 854, height: 700)) {
+    HeaderPreviewHost(title: "Anna's Birthday", description: "Turning 30", showsBack: true)
+        .environment(\.dynamicTypeSize, .accessibility3)
+}
+#endif

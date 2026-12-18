@@ -46,7 +46,7 @@ struct WishlistDetailView: View {
     @State private var showSuggestGiftsSheet: Bool = false
     @State private var isSharing: Bool = false
     @State private var isEditing: Bool = false
-    @State private var isReturningFromEditInfo: Bool = false
+    @State private var hasAppliedInitialWishlist: Bool = false
     @State private var showLinkNotValidOrNotExist: Bool = false
     /// A pick dialog to show once the item sheet has finished closing (set by the sheet's buttons,
     /// consumed by its `onDismiss`), so the dialog never lands on top of a sheet still animating out.
@@ -281,13 +281,11 @@ struct WishlistDetailView: View {
         .onAppear(perform: {
             // Without a back button, move VoiceOver to the title instead of an empty header corner.
             if !showsBackButton { isTitleFocused = true }
-            // Coming back from Edit info, `wishlist` is the stale copy from when Detail was created:
-            // reapplying it would flash old data and push it back into Home. Reload quietly instead.
-            if isReturningFromEditInfo {
-                isReturningFromEditInfo = false
-                Task { await viewModel.getDetailWishlist(wishlistId: wishlistId, reportsErrors: false) }
-                return
-            }
+            // `wishlist` is the copy from when Detail was created. On a later appearance (back from
+            // Edit info or another pushed screen) it is stale: reapplying it would flash old data and
+            // push it back into Home. The `.task` above reloads on every appearance anyway.
+            guard !hasAppliedInitialWishlist else { return }
+            hasAppliedInitialWishlist = true
             guard let wishlist else { return }
             viewModel.setInitialWishlist(wishlist)
         })
@@ -381,12 +379,7 @@ struct WishlistDetailView: View {
             addButtonNamespace: ns,
             titleFocus: $isTitleFocused,
             onBack: { onClose(.back) },
-            onEdit: onEditInfo.map { openEditInfo in
-                {
-                    isReturningFromEditInfo = true
-                    openEditInfo()
-                }
-            },
+            onEdit: onEditInfo,
             onShare: { isSharing = true },
             onAdd: { viewModel.showAddItemOptionSheet = true },
             onSelectItem: { item in

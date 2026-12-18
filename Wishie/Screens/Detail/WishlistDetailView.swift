@@ -83,66 +83,13 @@ struct WishlistDetailView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            StickyHeaderView(
-                isSharing: $isSharing,
-                headerBgColor: viewModel.wishlistInfo.theme.primary,
-                buttonColor: viewModel.wishlistInfo.theme.secondary,
-                titlePage: "Wishlist detail",
-                wishlistTitle: viewModel.wishlistInfo.name,
-                // Reached by route (QR join, deep link) there is no `owner` model to pass in;
-                // fall back to the owner name the detail response already carries.
-                owner: owner?.getFullName() ?? viewModel.wishlistInfo.ownerName,
-                titleFocus: $isTitleFocused,
-                backAction: showsBackButton ? { onClose(.back) } : nil
-            ) {
-                VStack (spacing: 20) {
-                    headerContent()
-                        .padding(.horizontal, 15)
-                        .padding(.top, 15)
-                    if let mostDesiredItem = viewModel.currentMostDesiredItem {
-                        mostDesiredSection(item: mostDesiredItem)
-                            .padding(.horizontal, 15)
-                    }
-                    listContent()
-                }
-                .padding(.bottom, 100)
-                .frame(maxWidth: layoutMode == .column ? WishlistDetailLayout.contentMaxWidth : .infinity)
-                .frame(maxWidth: .infinity)
-            }
-            if viewModel.wishlistInfo.isOwner() {
-                if #available(iOS 26.0, *) {
-                    Button {
-                        viewModel.showAddItemOptionSheet = true
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(.black)
-                            .frame(width: 45, height: 45)
-                            .matchedTransitionSource(id: "addButton", in: ns)
-                    }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .padding(.bottom, 24)
-                    .padding(.trailing, 20)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                } else {
-                    Button {
-                        viewModel.showAddItemOptionSheet = true
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 50, height: 50)
-                            .background(Color(hex: viewModel.wishlistInfo.theme.secondary).lightened(by: 0.4))
-                            .clipShape(Circle())
-                            .shadow(color: .black.opacity(0.15), radius: 4, x: 0, y: 2)
-                    }
-                    .padding(.bottom, 24)
-                    .padding(.trailing, 20)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                }
-                
+        // One view hierarchy for both bodies, with the sheets and dialogs attached once below,
+        // so rotating or resizing between phone and wide keeps open sheets and typed text.
+        Group {
+            if layoutMode == .phone {
+                phoneBody
+            } else {
+                wideBody
             }
         }
         .sheet(isPresented: $viewModel.showBottomSheet, onDismiss: presentDialogAfterItemSheet) {
@@ -343,6 +290,96 @@ struct WishlistDetailView: View {
         }
         .navigationBarBackButtonHidden()
     }
+    @ViewBuilder
+    private var phoneBody: some View {
+        ZStack(alignment: .bottom) {
+            StickyHeaderView(
+                isSharing: $isSharing,
+                headerBgColor: viewModel.wishlistInfo.theme.primary,
+                buttonColor: viewModel.wishlistInfo.theme.secondary,
+                titlePage: "Wishlist detail",
+                wishlistTitle: viewModel.wishlistInfo.name,
+                // Reached by route (QR join, deep link) there is no `owner` model to pass in;
+                // fall back to the owner name the detail response already carries.
+                owner: owner?.getFullName() ?? viewModel.wishlistInfo.ownerName,
+                titleFocus: $isTitleFocused,
+                backAction: showsBackButton ? { onClose(.back) } : nil
+            ) {
+                VStack (spacing: 20) {
+                    headerContent()
+                        .padding(.horizontal, 15)
+                        .padding(.top, 15)
+                    if let mostDesiredItem = viewModel.currentMostDesiredItem {
+                        mostDesiredSection(item: mostDesiredItem)
+                            .padding(.horizontal, 15)
+                    }
+                    listContent()
+                }
+                .padding(.bottom, 100)
+                .frame(maxWidth: layoutMode == .column ? WishlistDetailLayout.contentMaxWidth : .infinity)
+                .frame(maxWidth: .infinity)
+            }
+            if viewModel.wishlistInfo.isOwner() {
+                if #available(iOS 26.0, *) {
+                    Button {
+                        viewModel.showAddItemOptionSheet = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(.black)
+                            .frame(width: 45, height: 45)
+                            .matchedTransitionSource(id: "addButton", in: ns)
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .padding(.bottom, 24)
+                    .padding(.trailing, 20)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                } else {
+                    Button {
+                        viewModel.showAddItemOptionSheet = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 50, height: 50)
+                            .background(Color(hex: viewModel.wishlistInfo.theme.secondary).lightened(by: 0.4))
+                            .clipShape(Circle())
+                            .shadow(color: .black.opacity(0.15), radius: 4, x: 0, y: 2)
+                    }
+                    .padding(.bottom, 24)
+                    .padding(.trailing, 20)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                
+            }
+        }
+    }
+
+    private var wideBody: some View {
+        WishlistDetailWideBody(
+            wishlist: viewModel.wishlistInfo,
+            summary: WishlistDetailSummary(
+                wishlist: viewModel.wishlistInfo,
+                ownerName: owner?.getFullName() ?? viewModel.wishlistInfo.ownerName ?? "",
+                currentUserId: currentUserId
+            ),
+            mostDesiredItem: viewModel.currentMostDesiredItem,
+            isOwner: viewModel.wishlistInfo.isOwner(),
+            showsBackButton: showsBackButton,
+            addButtonNamespace: ns,
+            titleFocus: $isTitleFocused,
+            onBack: { onClose(.back) },
+            onEdit: {},
+            onShare: { isSharing = true },
+            onAdd: { viewModel.showAddItemOptionSheet = true },
+            onSelectItem: { item in
+                viewModel.itemSelected = item
+                viewModel.showBottomSheet = true
+            }
+        )
+    }
+
     @ViewBuilder
     func headerContent() -> some View {
         let pickedCount = viewModel.wishlistInfo.items.filter(\.isPicked).count

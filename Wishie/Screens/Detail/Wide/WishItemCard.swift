@@ -12,7 +12,6 @@ import SDWebImageSwiftUI
 struct WishItemCard: View {
     let item: WishlistItem
     let theme: GradientTheme
-    let currentUserId: String?
 
     private var accent: Color { Color(hex: theme.secondary) }
 
@@ -98,7 +97,7 @@ struct WishItemCard: View {
     ]
     return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
         ForEach(items) { item in
-            WishItemCard(item: item, theme: .coral, currentUserId: nil)
+            WishItemCard(item: item, theme: .coral)
         }
     }
     .padding()

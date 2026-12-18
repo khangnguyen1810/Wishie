@@ -12,13 +12,19 @@ struct WishlistFriendsCard: View {
 
     private static let maxCircles = 3
 
-    private var shownFriends: [UserModel] {
-        Array(summary.friends.prefix(Self.maxCircles))
+    /// Initials of the friends that get a circle. A friend without a first name would draw
+    /// a blank circle, so they are left out here and counted in "+N" instead.
+    private var shownInitials: [String] {
+        let initials = summary.friends.compactMap { friend -> String? in
+            let name = friend.firstName.trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.isEmpty ? nil : String(name.prefix(1)).uppercased()
+        }
+        return Array(initials.prefix(Self.maxCircles))
     }
 
-    /// Friends without a loaded profile still count, so derive N from the total.
+    /// Friends without a loaded profile or a name still count, so derive N from the total.
     private var overflowCount: Int {
-        max(summary.friendCount - shownFriends.count, 0)
+        max(summary.friendCount - shownInitials.count, 0)
     }
 
     var body: some View {
@@ -51,8 +57,8 @@ struct WishlistFriendsCard: View {
                 .frame(width: 40, height: 40)
         } else {
             HStack(spacing: -10) {
-                ForEach(Array(shownFriends.enumerated()), id: \.offset) { _, friend in
-                    circle(text: String(friend.firstName.prefix(1)).uppercased())
+                ForEach(Array(shownInitials.enumerated()), id: \.offset) { _, initial in
+                    circle(text: initial)
                 }
                 if overflowCount > 0 {
                     circle(text: "+\(overflowCount)")
@@ -94,7 +100,9 @@ struct WishlistFriendsCard: View {
     return VStack(spacing: 12) {
         WishlistFriendsCard(summary: summary(friends: []), theme: .coral)
         WishlistFriendsCard(summary: summary(friends: [], asMember: true), theme: .coral)
+        WishlistFriendsCard(summary: summary(friends: ["Mia"]), theme: .coral)
         WishlistFriendsCard(summary: summary(friends: ["Mia", "Leo"]), theme: .coral)
+        WishlistFriendsCard(summary: summary(friends: ["Mia", " "]), theme: .coral)
         WishlistFriendsCard(summary: summary(friends: ["Mia", "Leo", "Zoe", "Ben"], extraWithoutProfile: 1), theme: .coral)
     }
     .padding()

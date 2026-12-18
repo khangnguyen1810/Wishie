@@ -20,13 +20,14 @@ struct WishlistDetailSummaryTests {
         description: String = "",
         members: [String: WishlistRole] = ["owner": .owner],
         profiles: [String: UserModel] = [:],
-        viewer: String? = "owner"
+        viewer: String? = "owner",
+        ownerName: String = "Khang"
     ) -> WishlistDetailSummary {
         let wishlist = WishlistModel(
             id: "w", name: "w", description: description, dueDate: due ?? date(2026, 12, 25), items: items,
             userCreateId: "owner", members: members, memberProfiles: profiles
         )
-        return WishlistDetailSummary(wishlist: wishlist, ownerName: "Khang", currentUserId: viewer, now: today, calendar: calendar)
+        return WishlistDetailSummary(wishlist: wishlist, ownerName: ownerName, currentUserId: viewer, now: today, calendar: calendar)
     }
 
     private func user(_ name: String) -> UserModel {
@@ -116,6 +117,21 @@ struct WishlistDetailSummaryTests {
     @Test func bylineWithoutDescription() {
         #expect(summary(description: "").bylineText == "by Khang")
         #expect(summary(description: "  \n ").bylineText == "by Khang")
+    }
+
+    @Test func bylineWithEmptyOwnerShowsOnlyDescription() {
+        #expect(summary(description: "Noel celebration", ownerName: "  ").bylineText == "Noel celebration")
+    }
+
+    @Test func bylineWithEmptyOwnerAndNoDescriptionIsEmpty() {
+        #expect(summary(description: "", ownerName: "").bylineText == "")
+    }
+
+    @Test func memberSeesOtherFriendsAndPickedGift() {
+        let members: [String: WishlistRole] = ["owner": .owner, "me": .member, "a": .member, "b": .member]
+        let result = summary(items: items(3, picked: 1), members: members, viewer: "me")
+        #expect(result.friendsTitle == "2 friends joined")
+        #expect(result.friendsSubtitle == "1 gift picked")
     }
 
     @Test func accessibilitySummary() {

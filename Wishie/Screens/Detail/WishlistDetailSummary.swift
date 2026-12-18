@@ -43,7 +43,11 @@ struct WishlistDetailSummary: Sendable {
         let spokenDate = Self.string(from: wishlist.dueDate, format: isSameYear ? "d MMMM" : "d MMMM yyyy", calendar: calendar)
 
         let description = wishlist.description.trimmingCharacters(in: .whitespacesAndNewlines)
-        bylineText = description.isEmpty ? "by \(ownerName)" : "by \(ownerName) · \(description)"
+        let owner = ownerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Lists reached by route can lack an owner name; never show a dangling "by ".
+        bylineText = [owner.isEmpty ? "" : "by \(owner)", description]
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
 
         let label = itemCount == 1 ? "item" : "items"
         accessibilitySummary = "\(itemCount) \(label), \(pickedCount) of \(itemCount) picked, due \(spokenDate)"

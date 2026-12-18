@@ -315,7 +315,6 @@ struct HomeView: View {
             wishlistId: wishlistId,
             wishlist: entry?.0,
             owner: entry?.1,
-            isFromInfo: isFromInfo,
             onClose: { _ in
                 path = HomeSelection.pathAfterClosingDetail(path)
             },
@@ -323,7 +322,12 @@ struct HomeView: View {
         )
         // A new identity per list, so nothing typed or presented in one list leaks into the next.
         .id(wishlistId)
-        .modifier(PhoneZoomTransition(sourceID: wishlistId, namespace: animation))
+        // Only a Home card is a zoom source; widget links and the QR join push from nowhere.
+        .modifier(PhoneZoomTransition(
+            isEnabled: !isFromInfo && entry != nil,
+            sourceID: wishlistId,
+            namespace: animation
+        ))
     }
 
     private func applyPendingLink() {
@@ -352,11 +356,12 @@ struct HomeView: View {
 /// The zoom from a Home card into its Detail. iPhone only: on iPad the list opens beside the
 /// sidebar or over a grid where the zoom has no card to come from after a rotation.
 private struct PhoneZoomTransition: ViewModifier {
+    let isEnabled: Bool
     let sourceID: String
     let namespace: Namespace.ID
 
     func body(content: Content) -> some View {
-        if UIDevice.current.userInterfaceIdiom == .phone {
+        if isEnabled, UIDevice.current.userInterfaceIdiom == .phone {
             content.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
         } else {
             content

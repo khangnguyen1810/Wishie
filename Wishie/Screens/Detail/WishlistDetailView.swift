@@ -16,6 +16,22 @@ private struct SheetHeightPreferenceKey: PreferenceKey {
     }
 }
 
+/// Sizing rules for Detail's content on wide windows.
+enum WishlistDetailLayout {
+    /// Widest the content column grows to in `.column` mode; the header and white background still span the window.
+    static let contentMaxWidth: CGFloat = 720
+
+    static func itemColumnCount(mode: WindowLayoutMode, isAccessibilitySize: Bool) -> Int {
+        // Large text needs the room, so accessibility sizes always fall back to two columns.
+        guard !isAccessibilitySize else { return 2 }
+        switch mode {
+        case .phone: return 2
+        case .column: return 3
+        case .split: return 4
+        }
+    }
+}
+
 /// Why Detail asks its host to close it.
 enum WishlistDetailCloseReason {
     case back
@@ -37,10 +53,12 @@ struct WishlistDetailView: View {
     @StateObject private var viewModel: WishlistDetailViewController = WishlistDetailViewController()
     @EnvironmentObject private var shareDrainPresenter: ShareDrainPresenter
     @Namespace private var ns
+    @Environment(\.windowLayoutMode) private var layoutMode
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AccessibilityFocusState private var isTitleFocused: Bool
     let wishlistId: String
     let wishlist: WishlistModel?
     let owner: UserModel?
-    let isFromInfo: Bool
     let showsBackButton: Bool
     let onClose: (WishlistDetailCloseReason) -> Void
     let onWishlistChange: (WishlistModel) -> Void
@@ -52,7 +70,6 @@ struct WishlistDetailView: View {
         wishlistId: String,
         wishlist: WishlistModel?,
         owner: UserModel?,
-        isFromInfo: Bool,
         showsBackButton: Bool = true,
         onClose: @escaping (WishlistDetailCloseReason) -> Void,
         onWishlistChange: @escaping (WishlistModel) -> Void = { _ in }
@@ -60,7 +77,6 @@ struct WishlistDetailView: View {
         self.wishlistId = wishlistId
         self.wishlist = wishlist
         self.owner = owner
-        self.isFromInfo = isFromInfo
         self.showsBackButton = showsBackButton
         self.onClose = onClose
         self.onWishlistChange = onWishlistChange
@@ -76,10 +92,10 @@ struct WishlistDetailView: View {
                 wishlistTitle: viewModel.wishlistInfo.name,
                 // Reached by route (QR join, deep link) there is no `owner` model to pass in;
                 // fall back to the owner name the detail response already carries.
-                owner: owner?.getFullName() ?? viewModel.wishlistInfo.ownerName
+                owner: owner?.getFullName() ?? viewModel.wishlistInfo.ownerName,
+                titleFocus: $isTitleFocused,
+                backAction: showsBackButton ? { onClose(.back) } : nil
             ) {
-                onClose(.back)
-            } content: {
                 VStack (spacing: 20) {
                     headerContent()
                         .padding(.horizontal, 15)
@@ -91,6 +107,8 @@ struct WishlistDetailView: View {
                     listContent()
                 }
                 .padding(.bottom, 100)
+                .frame(maxWidth: layoutMode == .column ? WishlistDetailLayout.contentMaxWidth : .infinity)
+                .frame(maxWidth: .infinity)
             }
             if viewModel.wishlistInfo.isOwner() {
                 if #available(iOS 26.0, *) {
@@ -174,7 +192,7 @@ struct WishlistDetailView: View {
                 viewModel.metadataFetchError = nil
             }
         ) {
-            WishItemDetailView(viewModel: viewModel, wishlistId: wishlist?.id ?? wishlistId ?? "", isEdit: false)
+            WishItemDetailView(viewModel: viewModel, wishlistId: wishlist?.id ?? wishlistId, isEdit: false)
                 .environmentObject(viewModel)
                 .presentationDetents([.large])
         }
@@ -189,7 +207,7 @@ struct WishlistDetailView: View {
                 viewModel.metadataFetchError = nil
             }
         ) {
-            AddItemPasteLinkDetailSheet(viewModel: viewModel, wishlistId: wishlist?.id ?? wishlistId ?? "")
+            AddItemPasteLinkDetailSheet(viewModel: viewModel, wishlistId: wishlist?.id ?? wishlistId)
                 .presentationDetents([.large])
         }
         .sheet(isPresented: $showSuggestGiftsSheet) {
@@ -219,7 +237,7 @@ struct WishlistDetailView: View {
                 viewModel.metadataFetchError = nil
             }
         ) {
-            WishItemDetailView(viewModel: viewModel, wishlistId: wishlist?.id ?? wishlistId ?? "", isEdit: true, wishItem: viewModel.itemSelected)
+            WishItemDetailView(viewModel: viewModel, wishlistId: wishlist?.id ?? wishlistId, isEdit: true, wishItem: viewModel.itemSelected)
                 .environmentObject(viewModel)
                 .presentationDetents([.large])
         }
@@ -310,6 +328,8 @@ struct WishlistDetailView: View {
             await viewModel.getDetailWishlist(wishlistId: wishlistId, showInitialLoading: wishlist == nil)
         }
         .onAppear(perform: {
+            // Without a back button, move VoiceOver to the title instead of an empty header corner.
+            if !showsBackButton { isTitleFocused = true }
             guard let wishlist else { return }
             viewModel.setInitialWishlist(wishlist)
         })
@@ -424,10 +444,11 @@ struct WishlistDetailView: View {
     @ViewBuilder
     func listContent() -> some View {
         let items = viewModel.wishlistInfo.items
-        let columns = [
-            GridItem(.flexible(), spacing: 12),
-            GridItem(.flexible(), spacing: 12)
-        ]
+        let columnCount = WishlistDetailLayout.itemColumnCount(
+            mode: layoutMode,
+            isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
+        )
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: columnCount)
         VStack(alignment: .leading, spacing: 10) {
             Text("All Wishes · \(items.count)")
                 .font(.wishies(.bold, 14))

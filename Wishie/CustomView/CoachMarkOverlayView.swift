@@ -11,6 +11,31 @@ struct CoachMarkOverlayView: View {
     @State private var isVisible: Bool = false
 
     private let estimatedTooltipHeight: CGFloat = 140
+    private static let wideTooltipWidth: CGFloat = 360
+    private static let wideTooltipMargin: CGFloat = 20
+
+    /// Leading x of the tooltip card in wide windows, centred under the target and kept
+    /// inside the screen. Nil below `WindowLayout.columnMinWidth`, where the phone layout applies.
+    static func tooltipLeadingX(targetMidX: CGFloat, containerWidth: CGFloat) -> CGFloat? {
+        guard containerWidth >= WindowLayout.columnMinWidth else { return nil }
+        let centred = targetMidX - wideTooltipWidth / 2
+        let maxX = containerWidth - wideTooltipWidth - wideTooltipMargin
+        return min(max(centred, wideTooltipMargin), maxX)
+    }
+
+    @ViewBuilder
+    private func placedTooltipCard(rect: CGRect, containerWidth: CGFloat) -> some View {
+        if let x = Self.tooltipLeadingX(targetMidX: rect.midX, containerWidth: containerWidth) {
+            HStack(spacing: 0) {
+                Spacer().frame(width: x)
+                tooltipCard(horizontalPadding: 0)
+                    .frame(width: Self.wideTooltipWidth)
+                Spacer(minLength: 0)
+            }
+        } else {
+            tooltipCard(horizontalPadding: 28)
+        }
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -50,7 +75,7 @@ struct CoachMarkOverlayView: View {
                             .foregroundStyle(Color(hex: "#F9C46B"))
                         Spacer()
                     }
-                    tooltipCard
+                    placedTooltipCard(rect: rect, containerWidth: geo.size.width)
                     Spacer()
                 }
                 .frame(width: geo.size.width)
@@ -59,7 +84,7 @@ struct CoachMarkOverlayView: View {
             GeometryReader { geo in
                 VStack(alignment: .center, spacing: 0) {
                     Spacer().frame(height: max(0, rect.minY - estimatedTooltipHeight - 16))
-                    tooltipCard
+                    placedTooltipCard(rect: rect, containerWidth: geo.size.width)
                     HStack {
                         Spacer().frame(width: rect.midX - 7)
                         Image(systemName: "arrowtriangle.down.fill")
@@ -74,14 +99,14 @@ struct CoachMarkOverlayView: View {
         } else {
             VStack(spacing: 0) {
                 Spacer()
-                tooltipCard
+                tooltipCard(horizontalPadding: 28)
                     .padding(.bottom, 120)
                 Spacer()
             }
         }
     }
 
-    private var tooltipCard: some View {
+    private func tooltipCard(horizontalPadding: CGFloat) -> some View {
         VStack(spacing: 8) {
             Text(step.title)
                 .font(.wishies(.bold, 16))
@@ -110,7 +135,7 @@ struct CoachMarkOverlayView: View {
                         .stroke(Color(hex: "#F9C46B").opacity(0.6), lineWidth: 1.5)
                 )
         }
-        .padding(.horizontal, 28)
+        .padding(.horizontal, horizontalPadding)
     }
 
     private var stepDots: some View {

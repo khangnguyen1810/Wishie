@@ -10,8 +10,9 @@ import DotLottie
 
 /// "It's live!": the new list's Home card drops in and lands tilted like a sticker.
 struct CreateWishlistSuccessScreen: View {
-    @Binding var path: NavigationPath
+    @Binding var path: [Route]
     let wishlist: WishlistModel
+    var onBackToHome: (String) -> Void = { _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasLanded = false
@@ -101,14 +102,15 @@ struct CreateWishlistSuccessScreen: View {
     }
 
     private func backToHome() {
-        path.removeLast(path.count)
+        path.removeAll()
+        onBackToHome(wishlist.id)
     }
 }
 
 #Preview {
     NavigationStack {
         CreateWishlistSuccessScreen(
-            path: .constant(NavigationPath()),
+            path: .constant([]),
             wishlist: WishlistModel(
                 name: "Khang's farewell",
                 dueDate: Calendar.current.date(byAdding: .day, value: 24, to: Date()) ?? Date(),

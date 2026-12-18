@@ -54,6 +54,9 @@ final class HomeViewModel: ObservableObject {
     /// Set when a load found the session expired. Home hands this to `AuthViewModel` to log out:
     /// retrying can't fix it, so it is never shown as a load failure.
     @Published private(set) var isSessionExpired = false
+    /// iPad keeps Home on screen next to Detail, so reloads after a Detail change must not cover it.
+    /// The first load still shows the overlay (there is nothing else to look at yet).
+    var showsOverlayOnReload: Bool = true
     private var service: WishlistServiceProtocol
     private let snapshotWriter: any WidgetSnapshotWriting
 
@@ -76,11 +79,12 @@ final class HomeViewModel: ObservableObject {
             return
         }
         let stateBeforeLoad = loadState
+        let showsOverlay = showLoading && (showsOverlayOnReload || loadState != .loaded)
         if showLoading {
-            isGettingList = true
+            if showsOverlay { isGettingList = true }
             if loadState != .loaded { loadState = .loading }
         }
-        defer { if showLoading { isGettingList = false } }
+        defer { if showsOverlay { isGettingList = false } }
         do {
             let wishlists = try await service.getUserWishlists().filter { !$0.isArchived }
             let owned = wishlists.filter { $0.members[userId] == .owner }
@@ -125,45 +129,54 @@ final class HomeViewModel: ObservableObject {
         loadState = previous
     }
 
-    func deleteWishlist(wishlistId: String) async {
-        do {
-            let result = try await service.deleteWishlist(wishlistId: wishlistId)
-            switch result {
-            case .success:
-                await getListWishlist()
-            case .failure(let failure):
-                self.errorMessage = failure.localizedDescription
-            }
-        } catch {
-            self.errorMessage = error.localizedDescription
+    /// Replaces Home's copy of a wishlist Detail just changed, so the list matches without a reload.
+    func applyUpdatedWishlist(_ wishlist: WishlistModel) {
+        if let index = myWishlists.firstIndex(where: { $0.0.id == wishlist.id }) {
+            guard myWishlists[index].0 != wishlist else { return }
+            myWishlists[index].0 = wishlist
+        } else if let index = myFriendWishlists.firstIndex(where: { $0.0.id == wishlist.id }) {
+            guard myFriendWishlists[index].0 != wishlist else { return }
+            myFriendWishlists[index].0 = wishlist
+        } else {
+            return
         }
+        guard let userId = UserDefaults.standard.string(forKey: WishieConstants.userIdKey) else { return }
+        publishWidgetSnapshot(userId: userId, owned: myWishlists, joined: myFriendWishlists)
     }
 
-    func leaveWishlist(wishlistId: String) async {
-        do {
-            let result = try await service.leaveWishlist(wishListId: wishlistId)
-            switch result {
-            case .success:
-                await getListWishlist()
-            case .failure(let failure):
-                self.errorMessage = failure.localizedDescription
-            }
-        } catch {
-            self.errorMessage = error.localizedDescription
-        }
+    func entry(for wishlistId: String) -> (WishlistModel, UserModel)? {
+        myWishlists.first { $0.0.id == wishlistId } ?? myFriendWishlists.first { $0.0.id == wishlistId }
     }
 
-    func archiveWishlist(wishlistId: String) async {
+    @discardableResult
+    func deleteWishlist(wishlistId: String) async -> Bool {
+        await perform { try await service.deleteWishlist(wishlistId: wishlistId) }
+    }
+
+    @discardableResult
+    func leaveWishlist(wishlistId: String) async -> Bool {
+        await perform { try await service.leaveWishlist(wishListId: wishlistId) }
+    }
+
+    @discardableResult
+    func archiveWishlist(wishlistId: String) async -> Bool {
+        await perform { try await service.setArchived(wishlistId: wishlistId, isArchived: true) }
+    }
+
+    /// Runs a list mutation, reloads on success, and surfaces a failure through `errorMessage`.
+    private func perform<T>(_ mutation: () async throws -> Result<T, WishieError>) async -> Bool {
         do {
-            let result = try await service.setArchived(wishlistId: wishlistId, isArchived: true)
-            switch result {
+            switch try await mutation() {
             case .success:
                 await getListWishlist()
+                return true
             case .failure(let failure):
-                self.errorMessage = failure.localizedDescription
+                errorMessage = failure.localizedDescription
+                return false
             }
         } catch {
-            self.errorMessage = error.localizedDescription
+            errorMessage = error.localizedDescription
+            return false
         }
     }
 }

@@ -19,7 +19,9 @@ struct StickyHeaderView<Content: View>: View {
     var iconTitlePage: String?
     var wishlistTitle: String?
     var owner: String?
-    let backAction: () -> Void
+    var titleFocus: AccessibilityFocusState<Bool>.Binding?
+    /// `nil` when the host already provides navigation (e.g. an iPad sidebar): the slot stays reserved.
+    let backAction: (() -> Void)?
     @ViewBuilder let content: () -> Content
     
     var body: some View {
@@ -64,19 +66,23 @@ struct StickyHeaderView<Content: View>: View {
         VStack {
             ZStack {
                 HStack {
-                    Circle()
-                        .fill(Color(hex: buttonColor))
-                        .frame(width: 40, height: 40)
-                        .overlay(content: {
-                            Image("back_icon")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 17)
-                                .foregroundStyle(.white)
-                        })
-                        .onTapGesture {
-                            backAction()
-                        }
+                    if let backAction {
+                        Circle()
+                            .fill(Color(hex: buttonColor))
+                            .frame(width: 40, height: 40)
+                            .overlay(content: {
+                                Image("back_icon")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 17)
+                                    .foregroundStyle(.white)
+                            })
+                            .onTapGesture {
+                                backAction()
+                            }
+                    } else {
+                        Color.clear.frame(width: 40, height: 40)
+                    }
                     Spacer()
                     Circle()
                         .fill(Color(hex: buttonColor))
@@ -93,6 +99,7 @@ struct StickyHeaderView<Content: View>: View {
                         }
                 }
                 .padding(.horizontal)
+                .clearingWindowControls()
                 Text(titlePage)
                     .font(.wishies(.bold, 20))
                     .foregroundStyle(.black)
@@ -105,6 +112,7 @@ struct StickyHeaderView<Content: View>: View {
                     .foregroundStyle(.black)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .lineLimit(2)
+                    .modifier(OptionalAccessibilityFocus(binding: titleFocus))
                     .background(
                         GeometryReader { geo in
                             Color.clear
@@ -132,6 +140,19 @@ struct StickyHeaderView<Content: View>: View {
             InverseRoundedRectangle(radius: 30, )
                 .fill(Color(hex: headerColor).lightened(by: 0.45))
                 .padding(.bottom, -progress * 65)
+        }
+    }
+}
+
+private struct OptionalAccessibilityFocus: ViewModifier {
+    let binding: AccessibilityFocusState<Bool>.Binding?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let binding {
+            content.accessibilityFocused(binding)
+        } else {
+            content
         }
     }
 }

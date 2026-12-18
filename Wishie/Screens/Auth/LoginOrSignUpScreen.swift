@@ -19,7 +19,7 @@ struct LoginOrSignUpScreen: View {
         // A reader rather than measured state: the width is right in the first layout pass, so the
         // splash is told the logo's real position.
         GeometryReader { proxy in
-            let mode = AuthLayout.mode(for: proxy.size.width)
+            let mode = WindowLayout.mode(for: proxy.size.width)
             HStack(spacing: 0) {
                 if mode == .split {
                     AuthBrandPane()
@@ -50,7 +50,7 @@ struct LoginOrSignUpScreen: View {
                         }
                 }
             }
-            .environment(\.authLayoutMode, mode)
+            .environment(\.windowLayoutMode, mode)
         }
     }
 
@@ -58,7 +58,7 @@ struct LoginOrSignUpScreen: View {
 
     /// The stack gives the modifiers outside it, navigation included, one stable view to hang on
     /// while the mode swaps what is inside.
-    private func landing(mode: AuthLayoutMode, height: CGFloat) -> some View {
+    private func landing(mode: WindowLayoutMode, height: CGFloat) -> some View {
         ZStack {
             switch mode {
             case .phone: phoneLanding

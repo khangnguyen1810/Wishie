@@ -40,5 +40,15 @@ extension UserDefaultsSharingTests {
             #expect(viewModel.errorMessage == "Not a member of this wishlist")
             #expect(viewModel.isShowError)
         }
+
+        @Test func leaveReturnsFalseWhenItFails() async throws {
+            UserDefaults.standard.set("me", forKey: WishieConstants.userIdKey)
+            defer { UserDefaults.standard.removeObject(forKey: WishieConstants.userIdKey) }
+            let mock = MockWishlistService()
+            mock.leaveWishlistResult = .failure(.server(statusCode: 404, message: "Not a member of this wishlist", error: "Not Found"))
+            let viewModel = HomeViewModel(service: mock, snapshotWriter: MockWidgetSnapshotWriter())
+
+            #expect(await viewModel.leaveWishlist(wishlistId: "joined") == false)
+        }
     }
 }

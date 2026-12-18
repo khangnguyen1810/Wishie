@@ -10,7 +10,7 @@ import SwiftUI
 /// Join preview after scanning a wishlist QR ("Friendly Invite"): who invited you, the list, its
 /// numbers, and one Join action. See `docs/superpowers/specs/2026-12-04-wishlist-join-preview-friendly-invite-design.md`.
 struct WishListInformationView: View {
-    @Binding var path: NavigationPath
+    @Binding var path: [Route]
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -20,11 +20,11 @@ struct WishListInformationView: View {
     /// Everything shown here comes from the scanned join code's preview response — the screen
     /// deliberately does not re-fetch, because the caller is not a member yet and the full
     /// wishlist endpoint would reject them.
-    init(preview: WishlistJoinPreview, path: Binding<NavigationPath>) {
+    init(preview: WishlistJoinPreview, path: Binding<[Route]>) {
         self.init(path: path, viewModel: WishListInformationViewModel(preview: preview))
     }
 
-    init(path: Binding<NavigationPath>, viewModel: @autoclosure @escaping () -> WishListInformationViewModel) {
+    init(path: Binding<[Route]>, viewModel: @autoclosure @escaping () -> WishListInformationViewModel) {
         self._path = path
         self._viewModel = StateObject(wrappedValue: viewModel())
     }
@@ -132,7 +132,7 @@ struct WishListInformationView: View {
                 itemCount: 5,
                 ownerName: "Khang Nguyễn"
             ),
-            path: .constant(NavigationPath())
+            path: .constant([])
         )
     }
 }
@@ -150,7 +150,7 @@ struct WishListInformationView: View {
                 itemCount: 1,
                 ownerName: nil
             ),
-            path: .constant(NavigationPath())
+            path: .constant([])
         )
     }
 }

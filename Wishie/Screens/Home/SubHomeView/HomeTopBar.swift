@@ -13,11 +13,18 @@ struct HomeTopBar: View {
     var onProfileTapped: () -> Void
     var avatarUrl: String
 
+    @Environment(\.windowLayoutMode) private var layoutMode
+
+    private var isColumn: Bool { layoutMode == .column }
+    private var greetingSize: CGFloat { isColumn ? 40 : 32 }
+    private var buttonSize: CGFloat { isColumn ? 52 : 48 }
+    private var avatarSize: CGFloat { isColumn ? 48 : 44 }
+
     var body: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(firstName.isEmpty ? "Hey there!" : "Hey, \(firstName)!")
-                    .font(.wishiesDisplay(.extraBold, 32))
+                    .font(.wishiesDisplay(.extraBold, greetingSize))
                     .foregroundStyle(Color.obInk)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -39,7 +46,7 @@ struct HomeTopBar: View {
                     Image(systemName: "plus")
                         .font(.system(size: 20, weight: .bold))
                         .foregroundStyle(Color.white)
-                        .frame(width: 48, height: 48)
+                        .frame(width: buttonSize, height: buttonSize)
                         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(HomePalette.accent))
                 }
                 .accessibilityLabel("Add or join a wishlist")
@@ -49,8 +56,8 @@ struct HomeTopBar: View {
                     ZStack {
                         Circle().fill(HomePalette.avatarFill)
                         if !avatarUrl.isEmpty {
-                            WishieWebImage(url: avatarUrl, placeholderSize: 44)
-                                .frame(width: 44, height: 44)
+                            WishieWebImage(url: avatarUrl, placeholderSize: avatarSize)
+                                .frame(width: avatarSize, height: avatarSize)
                                 .clipShape(Circle())
                         } else if let initial = firstName.first {
                             Text(String(initial).uppercased())
@@ -61,7 +68,7 @@ struct HomeTopBar: View {
                                 .foregroundStyle(Color.obInk)
                         }
                     }
-                    .frame(width: 44, height: 44)
+                    .frame(width: avatarSize, height: avatarSize)
                     .padding(2)
                     .overlay(Circle().stroke(HomePalette.accent, lineWidth: 2))
                 }

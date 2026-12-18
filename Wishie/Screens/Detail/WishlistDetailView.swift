@@ -16,11 +16,32 @@ private struct SheetHeightPreferenceKey: PreferenceKey {
     }
 }
 
+/// Sizing rules for Detail's content on wide windows.
+enum WishlistDetailLayout {
+    /// Widest the content column grows to in `.column` mode; the header and white background still span the window.
+    static let contentMaxWidth: CGFloat = 720
+
+    static func itemColumnCount(mode: WindowLayoutMode, isAccessibilitySize: Bool) -> Int {
+        // Large text needs the room, so accessibility sizes always fall back to two columns.
+        guard !isAccessibilitySize else { return 2 }
+        switch mode {
+        case .phone: return 2
+        case .column: return 3
+        case .split: return 4
+        }
+    }
+}
+
+/// Why Detail asks its host to close it.
+enum WishlistDetailCloseReason {
+    case back
+    case noLongerMember
+}
+
 struct WishlistDetailView: View {
     @State private var offsetY: CGFloat = 0
     @State private var channelExpnand: Bool = true
     @State private var appExpnand: Bool = true
-    @Environment(\.dismiss) private var dismiss
     @State private var sheetHeight: CGFloat = .zero
     @State private var showSuggestGiftsSheet: Bool = false
     @State private var isSharing: Bool = false
@@ -31,15 +52,35 @@ struct WishlistDetailView: View {
     @State private var dialogAfterItemSheet: ItemSheetFollowUp?
     @StateObject private var viewModel: WishlistDetailViewController = WishlistDetailViewController()
     @EnvironmentObject private var shareDrainPresenter: ShareDrainPresenter
-    @Binding var navigationPath: NavigationPath
     @Namespace private var ns
-    var wishlist: WishlistModel?
-    var owner: UserModel?
+    @Environment(\.windowLayoutMode) private var layoutMode
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AccessibilityFocusState private var isTitleFocused: Bool
+    let wishlistId: String
+    let wishlist: WishlistModel?
+    let owner: UserModel?
+    let showsBackButton: Bool
+    let onClose: (WishlistDetailCloseReason) -> Void
+    let onWishlistChange: (WishlistModel) -> Void
     var currentUserId: String? {
         UserDefaults.standard.string(forKey: WishieConstants.userIdKey)
     }
-    var wishlistId: String?
-    var isFromInfo: Bool = false
+
+    init(
+        wishlistId: String,
+        wishlist: WishlistModel?,
+        owner: UserModel?,
+        showsBackButton: Bool = true,
+        onClose: @escaping (WishlistDetailCloseReason) -> Void,
+        onWishlistChange: @escaping (WishlistModel) -> Void = { _ in }
+    ) {
+        self.wishlistId = wishlistId
+        self.wishlist = wishlist
+        self.owner = owner
+        self.showsBackButton = showsBackButton
+        self.onClose = onClose
+        self.onWishlistChange = onWishlistChange
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -51,10 +92,10 @@ struct WishlistDetailView: View {
                 wishlistTitle: viewModel.wishlistInfo.name,
                 // Reached by route (QR join, deep link) there is no `owner` model to pass in;
                 // fall back to the owner name the detail response already carries.
-                owner: owner?.getFullName() ?? viewModel.wishlistInfo.ownerName
+                owner: owner?.getFullName() ?? viewModel.wishlistInfo.ownerName,
+                titleFocus: $isTitleFocused,
+                backAction: showsBackButton ? { onClose(.back) } : nil
             ) {
-                close()
-            } content: {
                 VStack (spacing: 20) {
                     headerContent()
                         .padding(.horizontal, 15)
@@ -66,6 +107,8 @@ struct WishlistDetailView: View {
                     listContent()
                 }
                 .padding(.bottom, 100)
+                .frame(maxWidth: layoutMode == .column ? WishlistDetailLayout.contentMaxWidth : .infinity)
+                .frame(maxWidth: .infinity)
             }
             if viewModel.wishlistInfo.isOwner() {
                 if #available(iOS 26.0, *) {
@@ -149,7 +192,7 @@ struct WishlistDetailView: View {
                 viewModel.metadataFetchError = nil
             }
         ) {
-            WishItemDetailView(viewModel: viewModel, wishlistId: wishlist?.id ?? wishlistId ?? "", isEdit: false)
+            WishItemDetailView(viewModel: viewModel, wishlistId: wishlist?.id ?? wishlistId, isEdit: false)
                 .environmentObject(viewModel)
                 .presentationDetents([.large])
         }
@@ -164,7 +207,7 @@ struct WishlistDetailView: View {
                 viewModel.metadataFetchError = nil
             }
         ) {
-            AddItemPasteLinkDetailSheet(viewModel: viewModel, wishlistId: wishlist?.id ?? wishlistId ?? "")
+            AddItemPasteLinkDetailSheet(viewModel: viewModel, wishlistId: wishlist?.id ?? wishlistId)
                 .presentationDetents([.large])
         }
         .sheet(isPresented: $showSuggestGiftsSheet) {
@@ -194,7 +237,7 @@ struct WishlistDetailView: View {
                 viewModel.metadataFetchError = nil
             }
         ) {
-            WishItemDetailView(viewModel: viewModel, wishlistId: wishlist?.id ?? wishlistId ?? "", isEdit: true, wishItem: viewModel.itemSelected)
+            WishItemDetailView(viewModel: viewModel, wishlistId: wishlist?.id ?? wishlistId, isEdit: true, wishItem: viewModel.itemSelected)
                 .environmentObject(viewModel)
                 .presentationDetents([.large])
         }
@@ -279,22 +322,24 @@ struct WishlistDetailView: View {
             $viewModel.showNoLongerMemberNotice,
             title: "You're no longer in this list",
             message: "You've left this wishlist, so its gifts can't be picked from here.",
-            onOk: { close() }
+            onOk: { onClose(.noLongerMember) }
         )
         .task {
-            let id = wishlistId ?? wishlist?.id
-            guard let id else { return }
-            await viewModel.getDetailWishlist(wishlistId: id, showInitialLoading: wishlist == nil)
+            await viewModel.getDetailWishlist(wishlistId: wishlistId, showInitialLoading: wishlist == nil)
         }
         .onAppear(perform: {
+            // Without a back button, move VoiceOver to the title instead of an empty header corner.
+            if !showsBackButton { isTitleFocused = true }
             guard let wishlist else { return }
             viewModel.setInitialWishlist(wishlist)
         })
         // Items shared from other apps are uploaded when Wishie comes back to the foreground, often
         // while this screen is still open: without a reload they only appear after leaving it.
         .onChange(of: shareDrainPresenter.itemsAddedCount) { _, _ in
-            guard let id = wishlistId ?? wishlist?.id else { return }
-            Task { await viewModel.getDetailWishlist(wishlistId: id) }
+            Task { await viewModel.getDetailWishlist(wishlistId: wishlistId) }
+        }
+        .onChange(of: viewModel.wishlistInfo) { _, newValue in
+            onWishlistChange(newValue)
         }
         .navigationBarBackButtonHidden()
     }
@@ -399,10 +444,11 @@ struct WishlistDetailView: View {
     @ViewBuilder
     func listContent() -> some View {
         let items = viewModel.wishlistInfo.items
-        let columns = [
-            GridItem(.flexible(), spacing: 12),
-            GridItem(.flexible(), spacing: 12)
-        ]
+        let columnCount = WishlistDetailLayout.itemColumnCount(
+            mode: layoutMode,
+            isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
+        )
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: columnCount)
         VStack(alignment: .leading, spacing: 10) {
             Text("All Wishes · \(items.count)")
                 .font(.wishies(.bold, 14))
@@ -769,14 +815,6 @@ struct WishlistDetailView: View {
                 viewModel.showBottomSheet = false
             }
         )
-    }
-
-    private func close() {
-        if isFromInfo {
-            navigationPath.removeLast(navigationPath.count)
-        } else {
-            dismiss()
-        }
     }
 
     private func presentDialogAfterItemSheet() {

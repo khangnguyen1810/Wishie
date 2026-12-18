@@ -19,6 +19,9 @@ struct HomeView: View {
     @StateObject var homeViewModel: HomeViewModel = HomeViewModel()
     @State private var isShowError = false
     @State private var path: [Route] = []
+    /// The list whose Home card was tapped to push its Detail. Set only with that push and never
+    /// derived from loaded data, so the zoom stays the same for the whole life of the pushed view.
+    @State private var zoomSourceId: String?
     /// Set once the first list load finishes, so returning to Home reloads but launch doesn't twice.
     @State private var hasLoadedOnce = false
     @State private var activeSheet: SheetType?
@@ -134,6 +137,7 @@ struct HomeView: View {
                     if id == excludedWishlistId { excludedWishlistId = nil }
                     select(id)
                 } else {
+                    zoomSourceId = id
                     path.append(.wishListDetailScreen(wishlistId: id, isFromInfo: false))
                 }
             },
@@ -494,9 +498,11 @@ struct HomeView: View {
         )
         // A new identity per list, so nothing typed or presented in one list leaks into the next.
         .id(wishlistId)
-        // Only a Home card is a zoom source; widget links and the QR join push from nowhere.
+        // Only a tapped Home card is a zoom source; widget links and the QR join push from nowhere.
+        // Not tied to `entry`: loading or dropping lists must not swap the modifier's branch,
+        // which would give the on-screen Detail a new identity and reset it.
         .modifier(PhoneZoomTransition(
-            isEnabled: !isFromInfo && entry != nil,
+            isEnabled: !isFromInfo && zoomSourceId == wishlistId,
             sourceID: wishlistId,
             namespace: animation
         ))

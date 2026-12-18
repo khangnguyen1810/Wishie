@@ -23,6 +23,11 @@ final class InterestsViewModel: ObservableObject {
         }
     }
 
+    /// At least one interest is required: setup only counts as done with interests saved.
+    var canSave: Bool {
+        !isLoading && !selectedInterestIds.isEmpty
+    }
+
     func isSelected(_ item: HobbyItem) -> Bool {
         selectedInterestIds.contains(item.id)
     }
@@ -32,6 +37,7 @@ final class InterestsViewModel: ObservableObject {
     }
 
     func saveInterests() async {
+        guard !selectedInterestIds.isEmpty else { return }
         guard let userId = UserDefaults.standard.string(forKey: WishieConstants.userIdKey) else {
             errorMessage = "User session not found."
             return

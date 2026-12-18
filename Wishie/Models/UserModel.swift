@@ -29,8 +29,15 @@ struct UserModel: Codable, Hashable {
         }
         self.avatarUrl = dictionary["avatarUrl"] as? String
         self.interests = dictionary["interests"] as? [String] ?? []
-        self.hasCompletedInterestsSetup = dictionary["hasCompletedInterestsSetup"] as? Bool ?? false
+        self.hasCompletedInterestsSetup = dictionary[WishieConstants.hasCompletedInterested] as? Bool ?? false
     }
+    /// Whether interests setup can be skipped: the server must confirm it and at least one
+    /// interest must be saved, since gift suggestions need them. Otherwise setup is shown again
+    /// with any existing interests preselected.
+    var hasSetUpInterests: Bool {
+        hasCompletedInterestsSetup && !interests.isEmpty
+    }
+
     func getFullName() -> String {
         return "\(firstName) \(lastName)".trimmingCharacters(in: .whitespaces)
     }

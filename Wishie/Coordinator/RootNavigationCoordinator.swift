@@ -15,12 +15,12 @@ class RootNavigationCoordinator: ObservableObject {
 
     // Read through the injected defaults (the same keys the views bind with @AppStorage).
     private var hasCompletedOnboarding: Bool {
-        get { defaults.bool(forKey: "hasCompletedOnboarding") }
-        set { defaults.set(newValue, forKey: "hasCompletedOnboarding") }
+        get { defaults.bool(forKey: WishieConstants.hasCompletedOnboarding) }
+        set { defaults.set(newValue, forKey: WishieConstants.hasCompletedOnboarding) }
     }
     private var hasCompletedInterestsSetup: Bool {
-        get { defaults.bool(forKey: "hasCompletedInterestsSetup") }
-        set { defaults.set(newValue, forKey: "hasCompletedInterestsSetup") }
+        get { defaults.bool(forKey: WishieConstants.hasCompletedInterested) }
+        set { defaults.set(newValue, forKey: WishieConstants.hasCompletedInterested) }
     }
 
     init(
@@ -42,8 +42,14 @@ class RootNavigationCoordinator: ObservableObject {
             }
             .store(in: &cancellables)
 
+        // The interests flag is watched too: the profile that sets it can land after sign-in.
         notificationCenter.publisher(for: UserDefaults.didChangeNotification)
-            .map { [defaults] _ in defaults.bool(forKey: "hasCompletedOnboarding") }
+            .map { [defaults] _ in
+                [
+                    defaults.bool(forKey: WishieConstants.hasCompletedOnboarding),
+                    defaults.bool(forKey: WishieConstants.hasCompletedInterested)
+                ]
+            }
             .removeDuplicates()
             .sink { [weak self] _ in
                 self?.updateAppState()
@@ -106,7 +112,7 @@ class RootNavigationCoordinator: ObservableObject {
         }
 
         if isLoggedIn,
-           let userId = defaults.string(forKey: "userid"),
+           let userId = defaults.string(forKey: WishieConstants.userIdKey),
            !userId.isEmpty {
             if !hasCompletedInterestsSetup {
                 return .interestsSetup

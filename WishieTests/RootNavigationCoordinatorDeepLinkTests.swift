@@ -8,9 +8,9 @@ struct RootNavigationCoordinatorDeepLinkTests {
     private func makeCoordinator(state: AppState) throws -> RootNavigationCoordinator {
         let suite = "RootNavigationCoordinatorDeepLinkTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.set(true, forKey: "hasCompletedOnboarding")
-        defaults.set(true, forKey: "hasCompletedInterestsSetup")
-        defaults.set("u1", forKey: "userid")
+        defaults.set(true, forKey: WishieConstants.hasCompletedOnboarding)
+        defaults.set(true, forKey: WishieConstants.hasCompletedInterested)
+        defaults.set("u1", forKey: WishieConstants.userIdKey)
         let auth = AuthViewModel(
             authService: MockAuthenticateService(),
             sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: nil),

@@ -72,6 +72,12 @@ struct WishlistRow<Card: View, Menu: View>: View {
     var card: () -> Card
     var contextMenu: () -> Menu
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.windowLayoutMode) private var layoutMode
+
+    /// The rise-in is kept on iPhone; on iPad's wider grid it is dropped for Reduce Motion.
+    private var risesIn: Bool { !(reduceMotion && layoutMode != .phone) }
+
     init(
         wishlist: (WishlistModel, UserModel),
         index: Int,
@@ -96,7 +102,7 @@ struct WishlistRow<Card: View, Menu: View>: View {
         }
         .buttonStyle(.plain)
         .opacity(homeAppeared ? 1 : 0)
-        .offset(y: homeAppeared ? 0 : 26)
+        .offset(y: homeAppeared || !risesIn ? 0 : 26)
         .animation(
             .timingCurve(0.22, 1, 0.36, 1, duration: 0.5)
                 .delay(0.24 + Double(min(index, 6)) * 0.08),

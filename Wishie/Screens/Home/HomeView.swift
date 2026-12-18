@@ -29,6 +29,8 @@ struct HomeView: View {
     @State private var showLeaveConfirm = false
     @AppStorage(WishieConstants.hasSeenHomeTutorial) private var hasSeenHomeTutorial: Bool = false
     @State private var homeAppeared: Bool = false
+    /// Mirrors the mode measured in `body`, so the sheet and the root can size by it.
+    @State private var layoutMode: WindowLayoutMode = .phone
     enum HomeTab {
         case myList
         case friendsList
@@ -121,6 +123,7 @@ struct HomeView: View {
                 }
             }
             .environment(\.windowLayoutMode, mode)
+            .onChange(of: mode, initial: true) { _, newMode in layoutMode = newMode }
         }
         .onChange(of: coordinator.pendingLink) { _, _ in
             applyPendingLink()
@@ -158,6 +161,8 @@ struct HomeView: View {
                     activeSheet = nil
                 }
             )
+            .frame(idealWidth: layoutMode == .phone ? nil : 400)
+            .presentationSizing(.fitted)
             .presentationDetents([.fraction(0.2)])
             .presentationDragIndicator(.visible)
         }
@@ -221,6 +226,10 @@ struct HomeView: View {
                     onProfileTapped: { isShowProfile = true },
                     avatarUrl: authViewModel.userInfo.avatarUrl ?? ""
                 )
+                // The top bar already insets itself 20pt, so this tops it up to the shared edge.
+                .padding(.horizontal, layoutMode == .column ? HomeLayout.columnGutter - 20 : 0)
+                .frame(maxWidth: layoutMode == .column ? HomeLayout.columnMaxWidth : nil)
+                .frame(maxWidth: .infinity)
             },
             content: {
                 HomeTabSelector(selectedTab: $selectedTab, animation: animation)
@@ -230,9 +239,11 @@ struct HomeView: View {
                     .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.5).delay(0.18), value: homeAppeared)
                     .padding(.top, 8)
                     .padding(.bottom, 18)
-                    .padding(.horizontal, 16)
+                    .modifier(HomeColumnFrame(isColumn: layoutMode == .column, contentWidth: HomeLayout.tabSelectorWidth))
+                    .padding(.horizontal, layoutMode == .column ? 0 : 16)
                 listArea
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, layoutMode == .column ? 0 : 16)
+                    .modifier(HomeColumnFrame(isColumn: layoutMode == .column))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             },
             contentPadding: 0
@@ -268,6 +279,18 @@ struct HomeView: View {
                     path.append(selectedTab == .myList ? Route.createNew : Route.scanQRCode)
                     activeSheet = nil
                 },
+                onRefresh: refreshList
+            )
+        case .list where layoutMode == .column:
+            HomeWishlistGrid(
+                entries: orderedWishlists,
+                isOwnList: selectedTab == .myList,
+                currentUserId: currentUserId,
+                tutorialExample: tutorialExample,
+                animation: animation,
+                homeAppeared: homeAppeared,
+                tab: selectedTab,
+                actions: wishlistActions,
                 onRefresh: refreshList
             )
         case .list:
@@ -363,6 +386,27 @@ private struct PhoneZoomTransition: ViewModifier {
     func body(content: Content) -> some View {
         if isEnabled, UIDevice.current.userInterfaceIdiom == .phone {
             content.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
+        } else {
+            content
+        }
+    }
+}
+
+/// In `column` mode, holds a Home section to the centred, width-capped column so the header,
+/// tabs and grid share one leading edge. Other modes are untouched.
+private struct HomeColumnFrame: ViewModifier {
+    let isColumn: Bool
+    /// A fixed width for the content, leading-aligned in the column. Nil fills the column.
+    var contentWidth: CGFloat?
+
+    func body(content: Content) -> some View {
+        if isColumn {
+            content
+                .frame(width: contentWidth, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, HomeLayout.columnGutter)
+                .frame(maxWidth: HomeLayout.columnMaxWidth)
+                .frame(maxWidth: .infinity)
         } else {
             content
         }

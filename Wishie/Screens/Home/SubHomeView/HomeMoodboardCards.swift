@@ -32,6 +32,8 @@ struct HomeFeaturedCard: View {
     let currentUserId: String?
     /// Create's preview of an unsaved list: the footer counts gifts instead of picks.
     var isDraft: Bool = false
+    /// Grid cells reserve two name lines so a long name fits and cards in a row stay equal height.
+    var reservesTwoNameLines: Bool = false
 
     private var summary: HomeCardSummary { HomeCardSummary(wishlist: wishlist, currentUserId: currentUserId) }
     private var theme: GradientTheme { wishlist.theme }
@@ -167,7 +169,7 @@ struct HomeFeaturedCard: View {
                 }
                 Text(wishlist.name)
                     .font(.wishiesDisplay(.extraBold, 26))
-                    .lineLimit(1)
+                    .lineLimit(reservesTwoNameLines ? 2 : 1, reservesSpace: reservesTwoNameLines)
                 Text("\(HomeCardDate.long.string(from: wishlist.dueDate)) · \(isDraft ? summary.draftStatusText : summary.statusText(isOwnList: isOwnList))")
                     .font(.wishies(.bold, 14))
                     .lineLimit(1)

@@ -45,9 +45,27 @@ struct HomeWishlistGrid: View {
 
     var body: some View {
         ScrollView {
-            if isRefreshing {
-                HomeRefreshIndicator()
+            VStack(spacing: 0) {
+                if isRefreshing {
+                    HomeRefreshIndicator()
+                }
+                grid
             }
+            // The gutter lives inside the scroll content: the scroll view spans the window, so
+            // tilted corners have room, the margins scroll, and nothing paints outside it.
+            .padding(.horizontal, HomeLayout.columnGutter)
+            .frame(maxWidth: HomeLayout.columnMaxWidth)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollIndicators(.hidden)
+        .refreshable {
+            withAnimation(.easeOut(duration: 0.2)) { isRefreshing = true }
+            await onRefresh()
+            withAnimation(.easeIn(duration: 0.2)) { isRefreshing = false }
+        }
+    }
+
+    private var grid: some View {
             LazyVGrid(columns: columns, spacing: HomeLayout.gridSpacing) {
                 if let tutorialExample {
                     HomeFeaturedCard(
@@ -85,15 +103,6 @@ struct HomeWishlistGrid: View {
             }
             .padding(.vertical, 12)
             .padding(.bottom, 32)
-        }
-        // Tilted corners and context-menu lifts reach past the grid's edge.
-        .scrollClipDisabled()
-        .scrollIndicators(.hidden)
-        .refreshable {
-            withAnimation(.easeOut(duration: 0.2)) { isRefreshing = true }
-            await onRefresh()
-            withAnimation(.easeIn(duration: 0.2)) { isRefreshing = false }
-        }
     }
 }
 
@@ -116,7 +125,5 @@ struct HomeWishlistGrid: View {
         actions: .preview,
         onRefresh: {}
     )
-    .padding(.horizontal, HomeLayout.columnGutter)
-    .frame(maxWidth: HomeLayout.columnMaxWidth)
     .background(Color.obScreenBg)
 }

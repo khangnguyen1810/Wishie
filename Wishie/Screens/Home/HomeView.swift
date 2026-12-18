@@ -83,6 +83,11 @@ struct HomeView: View {
         homeViewModel.loadState.content(isListEmpty: currentWishlists.isEmpty)
     }
 
+    private var isShowingGrid: Bool {
+        if case .list = listContent { return true }
+        return false
+    }
+
     private var currentUserId: String? {
         UserDefaults.standard.string(forKey: WishieConstants.userIdKey)
     }
@@ -226,10 +231,12 @@ struct HomeView: View {
                     onProfileTapped: { isShowProfile = true },
                     avatarUrl: authViewModel.userInfo.avatarUrl ?? ""
                 )
-                // The top bar already insets itself 20pt, so this tops it up to the shared edge.
-                .padding(.horizontal, layoutMode == .column ? HomeLayout.columnGutter - 20 : 0)
+                // Column edge: the bar insets itself 10pt, so 22 more reaches the 32pt gutter. The
+                // -10 cancels BaseWishieScreen's own inset so the 720pt frame matches the tabs'.
+                .padding(.horizontal, layoutMode == .column ? HomeLayout.columnGutter - 10 : 0)
                 .frame(maxWidth: layoutMode == .column ? HomeLayout.columnMaxWidth : nil)
                 .frame(maxWidth: .infinity)
+                .padding(.horizontal, layoutMode == .column ? -10 : 0)
             },
             content: {
                 HomeTabSelector(selectedTab: $selectedTab, animation: animation)
@@ -243,7 +250,8 @@ struct HomeView: View {
                     .padding(.horizontal, layoutMode == .column ? 0 : 16)
                 listArea
                     .padding(.horizontal, layoutMode == .column ? 0 : 16)
-                    .modifier(HomeColumnFrame(isColumn: layoutMode == .column))
+                    // The grid carries its own gutter inside its scroll view, so the cards are not clipped.
+                    .modifier(HomeColumnFrame(isColumn: layoutMode == .column && !isShowingGrid))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             },
             contentPadding: 0

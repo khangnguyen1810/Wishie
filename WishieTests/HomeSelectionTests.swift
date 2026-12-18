@@ -37,11 +37,13 @@ struct HomeSelectionTests {
         isListReady: Bool = true,
         isTutorialActive: Bool = false,
         tabWishlists: [WishlistModel]? = nil,
-        createdWishlistId: String? = nil
+        createdWishlistId: String? = nil,
+        excludedWishlistId: String? = nil
     ) -> HomeAutoSelectionInput {
         HomeAutoSelectionInput(
             mode: mode, path: path, isListReady: isListReady, isTutorialActive: isTutorialActive,
-            tabWishlists: tabWishlists ?? [list("a", dueInDays: 5)], createdWishlistId: createdWishlistId
+            tabWishlists: tabWishlists ?? [list("a", dueInDays: 5)], createdWishlistId: createdWishlistId,
+            excludedWishlistId: excludedWishlistId
         )
     }
 
@@ -135,6 +137,24 @@ struct HomeSelectionTests {
     @Test func createdListWaitsForTutorialButNotForTheList() {
         #expect(HomeSelection.automaticSelection(input(isListReady: false, createdWishlistId: "new"), today: today) == "new")
         #expect(HomeSelection.automaticSelection(input(isTutorialActive: true, createdWishlistId: "new"), today: today) == nil)
+    }
+
+    @Test func excludedNearestFallsBackToTheNextNearest() {
+        let lists = [list("far", dueInDays: 10), list("near", dueInDays: 2), list("mid", dueInDays: 5)]
+        let selection = HomeSelection.automaticSelection(input(tabWishlists: lists, excludedWishlistId: "near"), today: today)
+        #expect(selection == "mid")
+    }
+
+    @Test func excludedOnlyListSelectsNothing() {
+        let lists = [list("only", dueInDays: 2)]
+        #expect(HomeSelection.automaticSelection(input(tabWishlists: lists, excludedWishlistId: "only"), today: today) == nil)
+    }
+
+    @Test func createdListIsHonouredEvenWhenExcluded() {
+        let selection = HomeSelection.automaticSelection(
+            input(createdWishlistId: "new", excludedWishlistId: "new"), today: today
+        )
+        #expect(selection == "new")
     }
 
     // MARK: - Closing detail

@@ -13,6 +13,9 @@ struct HomeAutoSelectionInput: Equatable {
     var isTutorialActive: Bool
     var tabWishlists: [WishlistModel]
     var createdWishlistId: String?
+    /// A list the user just closed (deleted, archived, left, or no longer a member). Lists can be
+    /// stale when the follow-up reload fails, so it is never reopened automatically from them.
+    var excludedWishlistId: String? = nil
 }
 
 /// Pure rules for which wishlist is selected in the Home split layout and when the sidebar shows.
@@ -48,7 +51,8 @@ enum HomeSelection {
         guard input.mode == .split, input.path.isEmpty, !input.isTutorialActive else { return nil }
         if let createdWishlistId = input.createdWishlistId { return createdWishlistId }
         guard input.isListReady else { return nil }
-        return displayOrder(input.tabWishlists, today: today) { $0 }.first?.id
+        let candidates = input.tabWishlists.filter { $0.id != input.excludedWishlistId }
+        return displayOrder(candidates, today: today) { $0 }.first?.id
     }
 
     /// Pops the topmost detail and everything above it. A detail reached from the join flow

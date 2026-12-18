@@ -33,9 +33,10 @@ struct HomeView: View {
     @State private var layoutMode: WindowLayoutMode = .phone
     /// `split` only: the list Create's "Back to Home" asked to open, consumed by automatic selection.
     @State private var createdWishlistId: String?
-    /// `split` only: held while the lists reload after "You're no longer in this list", so the
-    /// automatic selection can't reopen that list from the stale copy.
-    @State private var isReselectionHeld = false
+    /// `split` only: the list just closed (deleted, archived, left, no longer a member). Automatic
+    /// selection skips it until a reload actually drops it, so a failed or late reload's stale
+    /// copy can't reopen it. A tap on its card is an explicit choice and clears it.
+    @State private var excludedWishlistId: String?
     enum HomeTab {
         case myList
         case friendsList
@@ -113,17 +114,24 @@ struct HomeView: View {
         HomeAutoSelectionInput(
             mode: layoutMode,
             path: path,
-            isListReady: homeViewModel.loadState == .loaded && !isReselectionHeld,
+            isListReady: homeViewModel.loadState == .loaded,
             isTutorialActive: !hasSeenHomeTutorial,
             tabWishlists: currentWishlists.map(\.0),
-            createdWishlistId: createdWishlistId
+            createdWishlistId: createdWishlistId,
+            excludedWishlistId: excludedWishlistId
         )
+    }
+
+    /// Nil without an exclusion; otherwise whether the excluded list is still in the loaded lists.
+    private var isExcludedWishlistLoaded: Bool? {
+        excludedWishlistId.map { homeViewModel.entry(for: $0) != nil }
     }
 
     private var wishlistActions: HomeWishlistActions {
         HomeWishlistActions(
             open: { id in
                 if layoutMode == .split {
+                    if id == excludedWishlistId { excludedWishlistId = nil }
                     select(id)
                 } else {
                     path.append(.wishListDetailScreen(wishlistId: id, isFromInfo: false))
@@ -178,6 +186,10 @@ struct HomeView: View {
             guard let id = HomeSelection.automaticSelection(input) else { return }
             select(id)
             createdWishlistId = nil
+        }
+        .onChange(of: isExcludedWishlistLoaded) { _, isLoaded in
+            // A reload dropped the closed list, so the stale copy is gone.
+            if isLoaded == false { excludedWishlistId = nil }
         }
         .onChange(of: showsSidebar) { _, isShown in
             // A full-window screen (Create, join, Edit info, Archived) just closed: it may have
@@ -499,9 +511,11 @@ struct HomeView: View {
     }
 
     /// After deleting, archiving or leaving a list: if it is the open one, close it so the pane
-    /// never keeps showing it. The view model has already reloaded, so reselection uses fresh lists.
+    /// never keeps showing it. The view model's reload may have failed and left it in the lists,
+    /// so it is excluded from reselection either way.
     private func closeIfOpen(_ id: String) {
         guard HomeSelection.openWishlistId(in: path) == id else { return }
+        excludedWishlistId = id
         replacePathWithoutAnimation([])
     }
 
@@ -517,14 +531,11 @@ struct HomeView: View {
         case .back:
             path = HomeSelection.pathAfterClosingDetail(path)
         case .noLongerMember where isSplit:
-            // Hold reselection until the reload drops this list; elsewhere Home's root reloads
-            // when it reappears.
-            isReselectionHeld = true
+            // Excluded so the stale copy can't reopen it; the reload then drops it. Elsewhere
+            // Home's root reloads when it reappears.
+            excludedWishlistId = HomeSelection.openWishlistId(in: path)
             replacePathWithoutAnimation(HomeSelection.pathAfterClosingDetail(path))
-            Task {
-                await homeViewModel.getListWishlist(showLoading: false)
-                isReselectionHeld = false
-            }
+            Task { await homeViewModel.getListWishlist(showLoading: false) }
         case .noLongerMember:
             path = HomeSelection.pathAfterClosingDetail(path)
         }

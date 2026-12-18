@@ -7,6 +7,12 @@ import SwiftUI
 
 /// The header of the iPad wishlist detail: action buttons, title, byline and stat tiles.
 struct WishlistDetailWideHeader: View {
+    /// How wide the title block asks to be beside the stat tiles. `ViewThatFits` compares ideal
+    /// widths, so without a cap any long name or description would push the tiles below the title.
+    private static let titleBlockIdealWidth: CGFloat = 280
+    /// Height of the collapsed, tappable byline (its 44pt tap target).
+    private static let collapsedBylineHeight: CGFloat = 44
+
     let title: String
     let summary: WishlistDetailSummary
     let theme: GradientTheme
@@ -29,10 +35,15 @@ struct WishlistDetailWideHeader: View {
         .padding(.horizontal, 32)
         .padding(.bottom, 56)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
+        .background(alignment: .bottom) {
+            // Reaches far above the header so overscrolling at the top shows the theme colour,
+            // not the cream behind the scroll view. A background never affects layout.
             Color(hex: theme.primary).lightened(by: 0.45)
+                .padding(.top, -1000)
                 .ignoresSafeArea(edges: .top)
-        )
+        }
+        // Spoken order: back, title, byline, stats, then Edit and Share QR (see `sortPriority`).
+        .accessibilityElement(children: .contain)
         // A new list must not inherit the previous list's expanded byline.
         .onChange(of: summary.bylineText) { _, _ in isBylineExpanded = false }
     }
@@ -70,6 +81,7 @@ struct WishlistDetailWideHeader: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Back")
+        .accessibilitySortPriority(SortPriority.back)
     }
 
     private func pill(icon: String, text: String, foreground: Color, fill: Color, action: @escaping () -> Void) -> some View {
@@ -99,9 +111,9 @@ struct WishlistDetailWideHeader: View {
             stackedLayout
         } else {
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .bottom, spacing: 24) {
+                HStack(alignment: .tilesBottom, spacing: 24) {
                     titleBlock
-                    Spacer(minLength: 0)
+                        .frame(minWidth: 0, idealWidth: Self.titleBlockIdealWidth, maxWidth: .infinity, alignment: .leading)
                     statTiles
                 }
                 stackedLayout
@@ -124,7 +136,14 @@ struct WishlistDetailWideHeader: View {
                 .lineLimit(2)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused(titleFocus)
-            byline
+                .accessibilitySortPriority(SortPriority.content)
+            if !summary.bylineText.isEmpty {
+                byline
+                    .accessibilitySortPriority(SortPriority.content)
+                    // Tiles line up with the collapsed byline, so expanding it grows downward
+                    // without moving them.
+                    .alignmentGuide(.tilesBottom) { d in d[.top] + min(d.height, Self.collapsedBylineHeight) }
+            }
         }
     }
 
@@ -170,7 +189,23 @@ struct WishlistDetailWideHeader: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(summary.accessibilitySummary)
+        .accessibilitySortPriority(SortPriority.content)
     }
+
+    /// Higher is read first; Edit and Share QR keep the default 0 and come last.
+    private enum SortPriority {
+        static let back: Double = 2
+        static let content: Double = 1
+    }
+}
+
+private extension VerticalAlignment {
+    /// Bottom of the title block's collapsed content, which the stat tiles sit on.
+    enum TilesBottom: AlignmentID {
+        static func defaultValue(in d: ViewDimensions) -> CGFloat { d[.bottom] }
+    }
+
+    static let tilesBottom = VerticalAlignment(TilesBottom.self)
 }
 
 #if DEBUG
@@ -211,6 +246,13 @@ private let previewLongDescription = "A long wish for the whole family with lots
 
 #Preview("Owner split, long name and description", traits: .fixedLayout(width: 854, height: 340)) {
     HeaderPreviewHost(title: "A very long birthday wishlist name for Anna", description: previewLongDescription)
+}
+
+#Preview("Split, 40-char name and 120-char description", traits: .fixedLayout(width: 854, height: 340)) {
+    HeaderPreviewHost(
+        title: "Anna's thirtieth birthday wishlist 2026!",
+        description: "Cosy things for the new flat, books by her favourite authors, and a few small treats for our trip to Lisbon next spring."
+    )
 }
 
 #Preview("Member column, back", traits: .fixedLayout(width: 720, height: 300)) {

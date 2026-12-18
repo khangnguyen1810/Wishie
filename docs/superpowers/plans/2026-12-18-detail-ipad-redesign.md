@@ -59,7 +59,7 @@
   ```
   If `WishlistModel` or `UserModel` are not `Sendable`, drop the conformance and do not add `@unchecked`.
 
-- [ ] **Step 1: Write the failing tests** in the style of `HomeCardSummaryTests`: a fixed Gregorian calendar, `today` = 2026-12-18, owner id `"owner"`, a member `"me"` and a member `"t"`.
+- [x] **Step 1: Write the failing tests** in the style of `HomeCardSummaryTests`: a fixed Gregorian calendar, `today` = 2026-12-18, owner id `"owner"`, a member `"me"` and a member `"t"`.
 
   ```swift
   @Test func countsAndPickedText()            // 3 items, 1 picked → itemCount 3, pickedText "1/3", itemsLabel "items"
@@ -79,13 +79,13 @@
   ```
   `UserModel` has no id field, so friends are identified by their `members`/`memberProfiles` key. A member with a role but no profile counts in `friendCount` and gets no circle.
 
-- [ ] **Step 2: Run and see them fail.** Suite `WishlistDetailSummaryTests`. Expected: build error, type not found.
+- [x] **Step 2: Run and see them fail.** Suite `WishlistDetailSummaryTests`. Expected: build error, type not found.
 
-- [ ] **Step 3: Implement `WishlistDetailSummary`.** Use `en_US_POSIX` `DateFormatter`s like `HomeCardDate`: `"d MMM"` and `"d MMM yyyy"` for `dueText`, and `"d MMMM"` (adding `" yyyy"` in another year) for the spoken date. Compare years with the injected calendar.
+- [x] **Step 3: Implement `WishlistDetailSummary`.** Use `en_US_POSIX` `DateFormatter`s like `HomeCardDate`: `"d MMM"` and `"d MMM yyyy"` for `dueText`, and `"d MMMM"` (adding `" yyyy"` in another year) for the spoken date. Compare years with the injected calendar.
 
-- [ ] **Step 4: Run and see them pass.** Same suite, all passed.
+- [x] **Step 4: Run and see them pass.** Same suite, all passed.
 
-- [ ] **Step 5: Commit** `feat: add wishlist detail summary for the ipad layout`
+- [x] **Step 5: Commit** `feat: add wishlist detail summary for the ipad layout`
 
 ---
 
@@ -107,11 +107,11 @@
   ```
   `WishItemCard` has no tap handler. The parent adds a `Button` around it, so it reads as one VoiceOver button.
 
-- [ ] **Step 1: `WishlistStatTile`.** `obScreenBg` fill, 16pt corners, 10 × 16 padding, `minWidth: 88`, leading aligned. The value is `wishiesDisplay(.extraBold, 22)` in `obInk`, and the label is `wishies(.bold, 12)` in `darkGrey`. Preview: three tiles in a row.
+- [x] **Step 1: `WishlistStatTile`.** `obScreenBg` fill, 16pt corners, 10 × 16 padding, `minWidth: 88`, leading aligned. The value is `wishiesDisplay(.extraBold, 22)` in `obInk`, and the label is `wishies(.bold, 12)` in `darkGrey`. Preview: three tiles in a row.
 
-- [ ] **Step 2: `WishlistFriendsCard`.** White, 22pt corners, 14 × 18 padding. It shows up to 3 overlapping 36pt initial circles (spacing -10, fill `Color(hex: theme.secondary)`, 2pt white stroke) plus a "+N" circle. With 0 friends it shows the `gift_img` image at 40pt instead. The title is `wishies(.bold, 14)` in `obInk` and the subtitle is `wishies(.medium, 14)` in `darkGrey`, both from `summary`. The circles are hidden from VoiceOver, and the card is one element reading "title, subtitle". Previews: 0 friends as owner, a lone member, 2 friends, 5 friends.
+- [x] **Step 2: `WishlistFriendsCard`.** White, 22pt corners, 14 × 18 padding. It shows up to 3 overlapping 36pt initial circles (spacing -10, fill `Color(hex: theme.secondary)`, 2pt white stroke) plus a "+N" circle. With 0 friends it shows the `gift_img` image at 40pt instead. The title is `wishies(.bold, 14)` in `obInk` and the subtitle is `wishies(.medium, 14)` in `darkGrey`, both from `summary`. The circles are hidden from VoiceOver, and the card is one element reading "title, subtitle". Previews: 0 friends as owner, a lone member, 2 friends, 5 friends.
 
-- [ ] **Step 3: `WishItemCard`.**
+- [x] **Step 3: `WishItemCard`.**
   - White fill, 18pt corners, 10pt padding, 8pt spacing, 1pt `detailCardBorder` stroke.
   - Image: `WebImage` at `aspectRatio(4/3, contentMode: .fill)`, clipped to 12pt corners. The placeholder is `Color(hex: theme.primary).lightened(by: 0.8)` with the `giftloading` Lottie at 30pt, as in today's `gridItemCard`.
   - Name: `wishies(.bold, 14)`, `obInk`, `lineLimit(2, reservesSpace: true)`.
@@ -120,9 +120,9 @@
   - Accessibility: combined label "{name}, {price}, picked" (parts omitted when absent).
   - Previews: picked, unpicked, no price, 60-character name, all in a 4-column `LazyVGrid`.
 
-- [ ] **Step 4: Build.** `xcodebuild build -scheme Wishie -destination 'platform=iOS Simulator,name=iPhone 17 Pro' 2>&1 | grep -E "error|warning: .*Wide/"`. Expected: no errors and no warnings from the new files.
+- [x] **Step 4: Build.** `xcodebuild build -scheme Wishie -destination 'platform=iOS Simulator,name=iPhone 17 Pro' 2>&1 | grep -E "error|warning: .*Wide/"`. Expected: no errors and no warnings from the new files.
 
-- [ ] **Step 5: Commit** `feat: add detail stat tile, friends card and item card for ipad`
+- [x] **Step 5: Commit** `feat: add detail stat tile, friends card and item card for ipad`
 
 ---
 
@@ -148,32 +148,32 @@
   }
   ```
 
-- [ ] **Step 1: Button row.**
+- [x] **Step 1: Button row.**
   - Right-aligned with 10pt spacing:
     - Edit, only when `showsEdit`: a 44pt high capsule with 18pt horizontal padding, `Color.white.opacity(0.7)` fill, the `pen` asset and "Edit" in `wishies(.bold, 15)` `obInk`.
     - Share QR: the same shape in `obInk` fill, with the `qr_icon` asset and "Share QR" in white.
   - When `showsBackButton`, put today's back button on the left: a 40pt circle in `theme.secondary` with `back_icon`, wrapped in a 44pt hit area. Its accessibility label is "Back". Apply `.clearingWindowControls()` to the row, as `StickyHeaderView` does.
 
-- [ ] **Step 2: Title block.**
+- [x] **Step 2: Title block.**
   - The title is `wishiesDisplay(.extraBold, 40)`, `lineLimit(2)`, `obInk`, with the existing `OptionalAccessibilityFocus`-style focus. Make that modifier `fileprivate` → internal in `StickyHeaderView.swift`, or use `.accessibilityFocused(titleFocus)` directly.
   - The byline is `summary.bylineText` in `wishies(.medium, 15)`, `obInk`.
   - Byline expansion: `@State private var isBylineExpanded = false`. While collapsed the line limit is 1. Detect truncation with `ViewThatFits(in: .horizontal)`, or by comparing the measured height of a hidden unlimited copy with the 1-line height. The byline is a `Button` only when truncated or expanded. Its accessibility hint is "Shows the full description" or "Shows less". The expand/collapse animation is optional.
 
-- [ ] **Step 3: Title and stats row.**
+- [x] **Step 3: Title and stats row.**
   - `ViewThatFits(in: .horizontal)`: first an `HStack(alignment: .bottom, spacing: 24)` with the title block and the three tiles; then a `VStack(alignment: .leading, spacing: 14)` with the tiles below.
   - At `dynamicTypeSize.isAccessibilitySize`, always use the stacked form.
   - The tiles are `(summary.itemCount, summary.itemsLabel)`, `(summary.pickedText, "picked")` and `(summary.dueText, "due date")`. Put them in an `HStack(spacing: 10)` with `.accessibilityElement(children: .ignore)` and the label `summary.accessibilitySummary`.
 
-- [ ] **Step 4: Container.** A 14pt `VStack` with 22pt top (plus the safe area top), 32pt horizontal and 56pt bottom padding. The background is `Color(hex: theme.primary).lightened(by: 0.45)`, ignoring the top safe area.
+- [x] **Step 4: Container.** A 14pt `VStack` with 22pt top (plus the safe area top), 32pt horizontal and 56pt bottom padding. The background is `Color(hex: theme.primary).lightened(by: 0.45)`, ignoring the top safe area.
 
-- [ ] **Step 5: Previews.**
+- [x] **Step 5: Previews.**
   - Owner in `split` width (854pt): short and long name, long description.
   - Member in `column` width (720pt) with the back button.
   - Accessibility XXL.
 
-- [ ] **Step 6: Build** as in Task 2. Expected: no errors.
+- [x] **Step 6: Build** as in Task 2. Expected: no errors.
 
-- [ ] **Step 7: Commit** `feat: add the ipad wishlist detail header`
+- [x] **Step 7: Commit** `feat: add the ipad wishlist detail header`
 
 ---
 
@@ -205,19 +205,19 @@
   ```
   `onEdit` is wired to a no-op in this task, and Task 5 fills it in. Until then, `showsEdit` is `isOwner`.
 
-- [ ] **Step 1: Body layout.**
+- [x] **Step 1: Body layout.**
   - `ScrollView(.vertical, showsIndicators: false)` containing a `VStack(spacing: 0)`:
     - the header
     - the content sheet: `obScreenBg`, `UnevenRoundedRectangle` with top corners 28, `.padding(.top, -32)`, inner padding 24 top, 32 horizontal and 120 bottom (room for the add button), section spacing 16, and the inner content `.frame(maxWidth: layoutMode == .column ? WishlistDetailLayout.contentMaxWidth : .infinity)` centred
   - The scroll view's background is `obScreenBg`, so overscroll at the bottom is not white.
 
-- [ ] **Step 2: Top pick and friends row.**
+- [x] **Step 2: Top pick and friends row.**
   - With `mostDesiredItem`: an `HStack(alignment: .center, spacing: 16)` with `TopPickCard(item:onTap:).equatable()` and `WishlistFriendsCard`. Use `.layoutPriority` or a `GeometryReader`-free `containerRelativeFrame` to get about 1.4 : 1. The exact method is your call.
   - Without one: the friends card fills the width.
   - At accessibility sizes, use a `VStack`.
   - The "Most Desired" label is not shown in this body.
 
-- [ ] **Step 3: Items.**
+- [x] **Step 3: Items.**
   - "All wishes · \(count)" in `wishies(.bold, 17)` `obInk`, accessibility heading trait.
   - `LazyVGrid` with `WishlistDetailLayout.itemColumnCount(mode:isAccessibilitySize:)` flexible columns and 14pt spacing. Each cell is `Button { onSelectItem(item) } label: { WishItemCard(...) }.buttonStyle(.plain)`.
   - Empty state:
@@ -226,12 +226,12 @@
     - otherwise: "No wishes yet."
     - `wishies(.medium, 15)` `darkGrey`, centred, 40pt vertical padding
 
-- [ ] **Step 4: Add button.**
+- [x] **Step 4: Add button.**
   - Owner only, overlaid bottom-trailing on the body: a `Button(action: onAdd)` with a 64pt circle in `obInk` and a white `plus` symbol via `Font.wishiesSymbol(24, weight: .bold)`.
   - `.matchedTransitionSource(id: "addButton", in: addButtonNamespace)`, `.shadow(color: .obInk.opacity(0.25), radius: 10, y: 8)`, padding 32 trailing and 28 bottom, accessibility label "Add a wish".
   - No `.glass`.
 
-- [ ] **Step 5: Switch in `WishlistDetailView`.**
+- [x] **Step 5: Switch in `WishlistDetailView`.**
   - Extract the current `ZStack(alignment: .bottom) { StickyHeaderView … add button }` verbatim into `@ViewBuilder private var phoneBody: some View`.
   - `body` becomes `Group { if layoutMode == .phone { phoneBody } else { wideBody } }` followed by every existing modifier (sheets, dialogs, `.task`, `.onAppear`, `.onChange`, `.navigationBarBackButtonHidden()`), unchanged and in the same order.
   - `wideBody` builds `WishlistDetailWideBody`, using:
@@ -241,16 +241,16 @@
     - `onSelectItem` setting `itemSelected` and `showBottomSheet` (the same as `gridItemCard`'s tap)
     - `onBack: { onClose(.back) }`
 
-- [ ] **Step 6: Preview** of `WishlistDetailWideBody` with sample data, at 854 × 834 (split pane) and 720 × 1194, as owner and member.
+- [x] **Step 6: Preview** of `WishlistDetailWideBody` with sample data, at 854 × 834 (split pane) and 720 × 1194, as owner and member.
 
-- [ ] **Step 7: Build, and run the full unit tests.** `xcodebuild test … -only-testing:WishieTests 2>&1 | grep -E "error|Test.*(passed|failed)" | tail -20`. Expected: all passed.
+- [x] **Step 7: Build, and run the full unit tests.** `xcodebuild test … -only-testing:WishieTests 2>&1 | grep -E "error|Test.*(passed|failed)" | tail -20`. Expected: all passed.
 
 - [ ] **Step 8: Quick simulator check.**
   - iPad Pro 11" landscape: open a list, an item sheet, add, and Share QR.
   - iPhone 17 Pro: Detail is unchanged.
   - Save screenshots to the scratchpad, not the repo.
 
-- [ ] **Step 9: Commit** `feat: show the redesigned wishlist detail on ipad`
+- [x] **Step 9: Commit** `feat: show the redesigned wishlist detail on ipad`
 
 ---
 
@@ -264,19 +264,19 @@
 - Consumes: `Route.editWishlistInfo(wishlistId:user:)`, `homeViewModel.entry(for:)`, `authViewModel.userInfo`.
 - Produces: the `WishlistDetailView.init` parameter `onEditInfo: (() -> Void)? = nil`. With `nil`, Edit is hidden.
 
-- [ ] **Step 1: Add `onEditInfo`** to `WishlistDetailView` and pass `showsEdit: isOwner && onEditInfo != nil` to the wide body. Before calling `onEditInfo`, set `@State private var isReturningFromEditInfo = true`. In `.onAppear`, if it is set, reset it and run `Task { await viewModel.getDetailWishlist(wishlistId: wishlistId, reportsErrors: false) }`. This silent reload makes the header and, through `onWishlistChange`, the sidebar card pick up the edit.
+- [x] **Step 1: Add `onEditInfo`** to `WishlistDetailView` and pass `showsEdit: isOwner && onEditInfo != nil` to the wide body. Before calling `onEditInfo`, set `@State private var isReturningFromEditInfo = true`. In `.onAppear`, if it is set, reset it and run `Task { await viewModel.getDetailWishlist(wishlistId: wishlistId, reportsErrors: false) }`. This silent reload makes the header and, through `onWishlistChange`, the sidebar card pick up the edit.
 
-- [ ] **Step 2: Wire it in `HomeView.detail`:**
+- [x] **Step 2: Wire it in `HomeView.detail`:**
 
   ```swift
   onEditInfo: { path.append(.editWishlistInfo(wishlistId: wishlistId, user: entry?.1 ?? authViewModel.userInfo)) }
   ```
 
-- [ ] **Step 3: Build and run `WishieTests`.** Expected: all passed.
+- [x] **Step 3: Build and run `WishieTests`.** Expected: all passed.
 
 - [ ] **Step 4: Simulator check in `split` and `column`.** Edit, change the name, theme and date, then save. Back in Detail, the header shows the new values, and in `split` the sidebar card does too. As a member, Edit is not shown.
 
-- [ ] **Step 5: Commit** `feat: open edit info from the ipad wishlist detail`
+- [x] **Step 5: Commit** `feat: open edit info from the ipad wishlist detail`
 
 ---
 
@@ -288,6 +288,44 @@
 
 - [ ] **Step 1: Work through the spec's "Manual check with screenshots" list.** Cover iPhone 17 Pro, iPad 11" and 13" in both orientations, owner and member, the empty and long content cases, and rotation with the item sheet open and with the add-manual sheet half filled. Also check the largest text size. Record any failure as a task to fix before going on.
 
-- [ ] **Step 2: Set the spec status** to "implemented" and note which checks are still open, if any.
+- [x] **Step 2: Set the spec status** to "implemented" and note which checks are still open, if any.
 
 - [ ] **Step 3: Commit** `docs: record detail ipad redesign completion and manual checks`
+
+## Progress
+
+Branch `feat/detail-ipad-redesign`. Steps 8 (Task 4) and 4 (Task 5), the simulator checks, and Task 6 Step 1 are left unticked: they need a signed-in account with real lists, and none was available.
+
+Commits per task:
+
+- Task 1: `7bd510b` feat: add wishlist detail summary for the ipad layout
+- Task 2: `40ec977` feat: add detail stat tile, friends card and item card for ipad
+- Task 3: `d56aeea` feat: add the ipad wishlist detail header
+- Task 4: `6595aa4` feat: show the redesigned wishlist detail on ipad (plus fix `42a136d` style and reset the ipad detail byline)
+- Task 5: `88eb613` feat: open edit info from the ipad wishlist detail
+
+Verified without an account: the iPad Pro 11-inch (M5) simulator build succeeds, and the full `WishieTests` suite passes on iPhone 17 Pro.
+
+Deviations from the plan:
+
+- `WishItemCard` and the wide body dropped the unused `currentUserId`.
+- `WishlistDetailWideBody.onEdit` is optional, and `showsEdit` is computed in the body.
+- Top pick and friends use a private `TopPickRowLayout` for the 1.4 : 1 ratio.
+- On return from Edit info, Detail skips `setInitialWishlist` and reloads silently.
+
+### Open manual checks
+
+- [ ] iPhone 17 Pro, before and after: Detail looks the same, owner and member.
+- [ ] iPad 11-inch and 13-inch, landscape (`split`) and portrait (`column`), as owner and as member: 0 items, 1 item, 10 items, with and without a most desired item, 0 and 5 friends, a long name, a long description.
+- [ ] Edit from `split`: change name, theme and date, then come back and check the header and the sidebar card.
+- [ ] Share QR from both modes.
+- [ ] Rotate `split` -> `phone`-width window -> `split` with the item sheet open and with the add-manual sheet half filled in. Nothing is lost.
+- [ ] Largest text size in both iPad modes.
+
+### Things to look at during the device pass
+
+- The friends card may sit about 6pt low next to `TopPickCard` because of the badge overhang.
+- A cream band shows above the header on top overscroll.
+- The byline jumps from one line to 44pt when it becomes tappable.
+- A long description may push the stat tiles below the title.
+

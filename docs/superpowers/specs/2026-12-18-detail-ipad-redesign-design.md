@@ -1,6 +1,6 @@
 # Wishlist Detail on iPad: Redesign
 
-Status: approved 2026-12-18.
+Status: implemented. Manual device checks are still pending. See "Progress" in `docs/superpowers/plans/2026-12-18-detail-ipad-redesign.md`.
 
 ## Context
 

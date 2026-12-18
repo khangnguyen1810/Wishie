@@ -494,7 +494,8 @@ struct HomeView: View {
             owner: entry?.1,
             showsBackButton: !showsSidebar,
             onClose: { reason in closeDetail(reason) },
-            onWishlistChange: { homeViewModel.applyUpdatedWishlist($0) }
+            onWishlistChange: { homeViewModel.applyUpdatedWishlist($0) },
+            onEditInfo: { path.append(.editWishlistInfo(wishlistId: wishlistId, user: entry?.1 ?? authViewModel.userInfo)) }
         )
         // A new identity per list, so nothing typed or presented in one list leaks into the next.
         .id(wishlistId)

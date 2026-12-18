@@ -16,7 +16,8 @@ struct WishlistDetailWideBody: View {
     let addButtonNamespace: Namespace.ID
     let titleFocus: AccessibilityFocusState<Bool>.Binding
     let onBack: () -> Void
-    let onEdit: () -> Void
+    /// `nil` hides the Edit button, for hosts that cannot open the edit screen.
+    let onEdit: (() -> Void)?
     let onShare: () -> Void
     let onAdd: () -> Void
     let onSelectItem: (WishlistItem) -> Void
@@ -32,10 +33,10 @@ struct WishlistDetailWideBody: View {
                     summary: summary,
                     theme: wishlist.theme,
                     showsBackButton: showsBackButton,
-                    showsEdit: isOwner,
+                    showsEdit: isOwner && onEdit != nil,
                     titleFocus: titleFocus,
                     onBack: onBack,
-                    onEdit: onEdit,
+                    onEdit: { onEdit?() },
                     onShare: onShare
                 )
                 contentSheet

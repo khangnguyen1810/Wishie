@@ -46,6 +46,7 @@ struct WishlistDetailView: View {
     @State private var showSuggestGiftsSheet: Bool = false
     @State private var isSharing: Bool = false
     @State private var isEditing: Bool = false
+    @State private var isReturningFromEditInfo: Bool = false
     @State private var showLinkNotValidOrNotExist: Bool = false
     /// A pick dialog to show once the item sheet has finished closing (set by the sheet's buttons,
     /// consumed by its `onDismiss`), so the dialog never lands on top of a sheet still animating out.
@@ -62,6 +63,7 @@ struct WishlistDetailView: View {
     let showsBackButton: Bool
     let onClose: (WishlistDetailCloseReason) -> Void
     let onWishlistChange: (WishlistModel) -> Void
+    let onEditInfo: (() -> Void)?
     var currentUserId: String? {
         UserDefaults.standard.string(forKey: WishieConstants.userIdKey)
     }
@@ -72,7 +74,8 @@ struct WishlistDetailView: View {
         owner: UserModel?,
         showsBackButton: Bool = true,
         onClose: @escaping (WishlistDetailCloseReason) -> Void,
-        onWishlistChange: @escaping (WishlistModel) -> Void = { _ in }
+        onWishlistChange: @escaping (WishlistModel) -> Void = { _ in },
+        onEditInfo: (() -> Void)? = nil
     ) {
         self.wishlistId = wishlistId
         self.wishlist = wishlist
@@ -80,6 +83,7 @@ struct WishlistDetailView: View {
         self.showsBackButton = showsBackButton
         self.onClose = onClose
         self.onWishlistChange = onWishlistChange
+        self.onEditInfo = onEditInfo
     }
 
     var body: some View {
@@ -277,6 +281,13 @@ struct WishlistDetailView: View {
         .onAppear(perform: {
             // Without a back button, move VoiceOver to the title instead of an empty header corner.
             if !showsBackButton { isTitleFocused = true }
+            // Coming back from Edit info, `wishlist` is the stale copy from when Detail was created:
+            // reapplying it would flash old data and push it back into Home. Reload quietly instead.
+            if isReturningFromEditInfo {
+                isReturningFromEditInfo = false
+                Task { await viewModel.getDetailWishlist(wishlistId: wishlistId, reportsErrors: false) }
+                return
+            }
             guard let wishlist else { return }
             viewModel.setInitialWishlist(wishlist)
         })
@@ -370,7 +381,12 @@ struct WishlistDetailView: View {
             addButtonNamespace: ns,
             titleFocus: $isTitleFocused,
             onBack: { onClose(.back) },
-            onEdit: {},
+            onEdit: onEditInfo.map { openEditInfo in
+                {
+                    isReturningFromEditInfo = true
+                    openEditInfo()
+                }
+            },
             onShare: { isSharing = true },
             onAdd: { viewModel.showAddItemOptionSheet = true },
             onSelectItem: { item in

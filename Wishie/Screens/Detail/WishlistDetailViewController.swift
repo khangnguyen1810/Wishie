@@ -64,7 +64,9 @@ class WishlistDetailViewController: ObservableObject {
     
     /// Only touches the loading overlay when it raised it (`showInitialLoading`), so a caller that
     /// already shows the overlay, like `pickItem`, keeps it up until its whole flow is done.
-    func getDetailWishlist(wishlistId: String, showInitialLoading: Bool = false) async {
+    /// `reportsErrors: false` is for a reload that follows a write that already succeeded: the
+    /// stale list stays and the failure must not read as the write having failed.
+    func getDetailWishlist(wishlistId: String, showInitialLoading: Bool = false, reportsErrors: Bool = true) async {
         do {
             if showInitialLoading { isShowLoading = true }
             let result = try await wishlistService.getWishlist(by: wishlistId)
@@ -74,11 +76,13 @@ class WishlistDetailViewController: ObservableObject {
                 wishlistInfo = wishlist
                 await self.fetchMemberUsers()
             case .failure(let failure):
+                guard reportsErrors else { return }
                 errorMessage = failure.localizedDescription
                 isShowError = true
             }
         } catch {
             if showInitialLoading { isShowLoading = false }
+            guard reportsErrors else { return }
             errorMessage = error.localizedDescription
             isShowError = true
         }
@@ -371,8 +375,9 @@ class WishlistDetailViewController: ObservableObject {
                 newItemRemoteImageUrl = nil
                 newItemPrice = ""
                 metadataFetchError = nil
+                // Stay loading through the reload so the sheet shows progress, not an emptied form.
+                await getDetailWishlist(wishlistId: wishlistId, reportsErrors: false)
                 isShowLoading = false
-                await getDetailWishlist(wishlistId: wishlistId)
             case .failure(let error):
                 isShowLoading = false
                 errorMessage = error.localizedDescription

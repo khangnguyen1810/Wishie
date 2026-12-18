@@ -69,7 +69,7 @@ struct InterestsSelectionView: View {
                         .padding(.vertical, 16)
                     }
 
-                    WishieButton(title: isOnboarding ? "Save & Continue" : "Save", enabled: !viewModel.isLoading) {
+                    WishieButton(title: isOnboarding ? "Save & Continue" : "Save", enabled: viewModel.canSave) {
                         Task { await viewModel.saveInterests() }
                     }
                     .padding(.bottom, max(proxy.safeAreaInsets.bottom, 30))
@@ -87,9 +87,20 @@ struct InterestsSelectionView: View {
         .onAppear {
             viewModel.populate(existingInterests: authViewModel.userInfo.interests)
         }
+        .task {
+            // If the profile didn't load at sign-in we can't tell whether interests already exist;
+            // a successful retry routes a user who has them on to Home instead of re-picking.
+            guard isOnboarding else { return }
+            await authViewModel.reloadProfileIfLoadFailed()
+        }
+        .onChange(of: authViewModel.userInfo.interests) { _, interests in
+            viewModel.populate(existingInterests: interests)
+        }
         .onChange(of: viewModel.isSaveSuccess) { _, success in
             if success {
                 if isOnboarding {
+                    authViewModel.userInfo.interests = Array(viewModel.selectedInterestIds)
+                    authViewModel.userInfo.hasCompletedInterestsSetup = true
                     rootNavigationCoordinator.completeInterestsSetup()
                 } else {
                     authViewModel.userInfo.interests = Array(viewModel.selectedInterestIds)

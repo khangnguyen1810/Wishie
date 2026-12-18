@@ -16,7 +16,6 @@ final class AuthViewModel: ObservableObject {
     @Published var email: String = ""
     @Published var password: String = ""
     @Published var isLoggedIn: Bool = false
-    private let userid = "userid"
     private let googleSignInErrorDomain = "com.google.GIDSignIn"
     private let googleSignInCanceledCode = -5 // GIDSignInError.Code.canceled's raw value
     @Published var isShowError: Bool = false
@@ -51,7 +50,7 @@ final class AuthViewModel: ObservableObject {
     private func restoreCachedLogin() {
         guard let session = sessionStore.storedSession(), let cachedProfile = profileCache.load() else { return }
         userInfo = cachedProfile
-        UserDefaults.standard.setValue(session.userId, forKey: userid)
+        UserDefaults.standard.setValue(session.userId, forKey: WishieConstants.userIdKey)
         isLoggedIn = true
     }
 
@@ -66,8 +65,8 @@ final class AuthViewModel: ObservableObject {
                 }
                 await MainActor.run {
                     guard self.logoutGeneration == startGeneration else { return }
-                    UserDefaults.standard.set(result.hasCompletedInterestsSetup, forKey: "hasCompletedInterestsSetup")
-                    UserDefaults.standard.setValue(session.userId, forKey: self.userid)
+                    Self.storeInterestsSetup(of: result)
+                    UserDefaults.standard.setValue(session.userId, forKey: WishieConstants.userIdKey)
                     self.isLoggedIn = true
                     // Assigned after isLoggedIn so userInfo's didSet caches it for the next launch.
                     self.userInfo = result
@@ -95,7 +94,8 @@ final class AuthViewModel: ObservableObject {
         isLoggedIn = false
         profileCache.clear()
         hasProfileLoadFailed = false
-        UserDefaults.standard.removeObject(forKey: userid)
+        UserDefaults.standard.removeObject(forKey: WishieConstants.userIdKey)
+        UserDefaults.standard.removeObject(forKey: WishieConstants.hasCompletedInterested)
     }
 
     func login(email: String, password: String) {
@@ -111,12 +111,12 @@ final class AuthViewModel: ObservableObject {
         Task {
             do {
                 let session = try await authService.login(trimmedEmail, trimmedPassword)
+                await self.getUserInfo()
                 await MainActor.run {
-                    UserDefaults.standard.setValue(session.userId, forKey: self.userid)
+                    UserDefaults.standard.setValue(session.userId, forKey: WishieConstants.userIdKey)
                     self.isLoggedIn = true
                     self.isShowProgress = false
                 }
-                await self.getUserInfo()
             } catch {
                 await MainActor.run {
                     self.isShowProgress = false
@@ -133,12 +133,14 @@ final class AuthViewModel: ObservableObject {
         Task {
             do {
                 let session = try await authService.signUp(request)
+                // Profile first: the coordinator picks interests setup or Home as soon as
+                // isLoggedIn flips, from the flag this load writes.
+                await self.getUserInfo()
                 await MainActor.run {
-                    UserDefaults.standard.setValue(session.userId, forKey: self.userid)
+                    UserDefaults.standard.setValue(session.userId, forKey: WishieConstants.userIdKey)
                     self.isLoggedIn = true
                     self.isShowProgress = false
                 }
-                await self.getUserInfo()
             } catch {
                 await MainActor.run {
                     self.isShowProgress = false
@@ -155,12 +157,14 @@ final class AuthViewModel: ObservableObject {
         Task {
             do {
                 let session = try await authService.loginWithGoogle(presentingViewController: presentingViewController)
+                // Profile first: the coordinator picks interests setup or Home as soon as
+                // isLoggedIn flips, from the flag this load writes.
+                await self.getUserInfo()
                 await MainActor.run {
-                    UserDefaults.standard.setValue(session.userId, forKey: self.userid)
+                    UserDefaults.standard.setValue(session.userId, forKey: WishieConstants.userIdKey)
                     self.isLoggedIn = true
                     self.isShowProgress = false
                 }
-                await self.getUserInfo()
             } catch {
                 await MainActor.run {
                     self.isShowProgress = false
@@ -182,7 +186,9 @@ final class AuthViewModel: ObservableObject {
         Task {
             try? await authService.logout()
             await MainActor.run {
-                UserDefaults.standard.removeObject(forKey: self.userid)
+                UserDefaults.standard.removeObject(forKey: WishieConstants.userIdKey)
+                // Otherwise the next account to sign in on this device inherits this one's answer.
+                UserDefaults.standard.removeObject(forKey: WishieConstants.hasCompletedInterested)
                 self.isLoggedIn = false
                 self.userInfo = UserModel()
                 self.profileCache.clear()
@@ -200,6 +206,7 @@ final class AuthViewModel: ObservableObject {
             self.userInfo = result
             self.userInfoError = ""
             self.hasProfileLoadFailed = false
+            Self.storeInterestsSetup(of: result)
         } catch {
             if let apiError = error as? WishieError, apiError == .sessionExpired {
                 await clearSessionAndLogOut()
@@ -208,6 +215,11 @@ final class AuthViewModel: ObservableObject {
                 self.hasProfileLoadFailed = true
             }
         }
+    }
+
+    /// The coordinator reads this flag to choose between interests setup and Home.
+    private static func storeInterestsSetup(of user: UserModel) {
+        UserDefaults.standard.set(user.hasSetUpInterests, forKey: WishieConstants.hasCompletedInterested)
     }
 
     /// Called by Home. Only refetches after a failed load, so a normal launch doesn't request

@@ -16,7 +16,7 @@ protocol UserProfileCaching {
 
 final class UserProfileCache: UserProfileCaching {
     private let defaults: UserDefaults
-    private let key = "wishie.auth.cachedProfile"
+    private let key = WishieConstants.cachedProfile
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults

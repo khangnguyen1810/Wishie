@@ -54,7 +54,7 @@ struct FirestoreAuthUserDocumentBridge: AuthUserDocumentBridging {
                 "dateOfBirth": Timestamp(date: dateOfBirth),
                 "avatarUrl": NSNull(),
                 "interests": [],
-                "hasCompletedInterestsSetup": false,
+                WishieConstants.hasCompletedInterested: false,
             ]
             try await userRef.setData(userData)
         } catch {

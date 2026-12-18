@@ -13,7 +13,7 @@ struct ScanQRScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State var animate: Bool = false
     @State private var selectedImage: UIImage?
-    @Binding var path: NavigationPath
+    @Binding var path: [Route]
     var body: some View {
         ZStack (alignment: .topLeading) {
             QRScannerView(onResult: { value in

@@ -12,7 +12,7 @@ struct CreateWishListScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var createWishlistViewModel: CreateWishlistViewModel
-    @Binding var path: NavigationPath
+    @Binding var path: [Route]
     @State private var errorMessage: String = ""
     @State private var showError: Bool = false
     @State private var creating: Bool = false
@@ -22,13 +22,13 @@ struct CreateWishListScreen: View {
     // Two inits rather than a default argument: default-argument expressions are evaluated
     // outside the main actor, where the view model can't be created.
     @MainActor
-    init(path: Binding<NavigationPath>) {
+    init(path: Binding<[Route]>) {
         self.init(path: path, viewModel: CreateWishlistViewModel())
     }
 
     /// Previews pass a filled-in view model; `StateObject` still creates it only once.
     @MainActor
-    init(path: Binding<NavigationPath>, viewModel: @autoclosure @escaping () -> CreateWishlistViewModel) {
+    init(path: Binding<[Route]>, viewModel: @autoclosure @escaping () -> CreateWishlistViewModel) {
         self._path = path
         self._createWishlistViewModel = StateObject(wrappedValue: viewModel())
     }
@@ -210,6 +210,6 @@ struct CreateStepSlideTransition: Transition {
 
 #Preview {
     NavigationStack {
-        CreateWishListScreen(path: .constant(NavigationPath()))
+        CreateWishListScreen(path: .constant([]))
     }
 }

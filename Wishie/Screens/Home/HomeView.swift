@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import DotLottie
 
 enum SheetType: String, Identifiable {
     case add
@@ -19,17 +18,15 @@ struct HomeView: View {
     @EnvironmentObject private var shareDrainPresenter: ShareDrainPresenter
     @StateObject var homeViewModel: HomeViewModel = HomeViewModel()
     @State private var isShowError = false
-    @State private var isShowLoading = false
-    @State private var sheetHeight: CGFloat = .zero
-    @State private var path = NavigationPath()
+    @State private var path: [Route] = []
+    /// Set once the first list load finishes, so returning to Home reloads but launch doesn't twice.
+    @State private var hasLoadedOnce = false
     @State private var activeSheet: SheetType?
     @State private var isShowProfile: Bool = false
     @Namespace private var animation
     @State private var selectedWishlist: (WishlistModel, UserModel)?
-    @State private var isShowWishlistDetail: Bool = false
     @State private var showDeleteConfirm = false
     @State private var showLeaveConfirm = false
-    @State private var isRefreshing = false
     @AppStorage(WishieConstants.hasSeenHomeTutorial) private var hasSeenHomeTutorial: Bool = false
     @State private var homeAppeared: Bool = false
     enum HomeTab {
@@ -72,6 +69,14 @@ struct HomeView: View {
         return (exampleWishlist, authViewModel.userInfo)
     }
 
+    private var orderedWishlists: [(WishlistModel, UserModel)] {
+        HomeSelection.displayOrder(currentWishlists) { $0.0 }
+    }
+
+    private var tutorialExample: (WishlistModel, UserModel)? {
+        hasSeenHomeTutorial ? nil : exampleWishlistForTutorial
+    }
+
     private var listContent: HomeListContent {
         homeViewModel.loadState.content(isListEmpty: currentWishlists.isEmpty)
     }
@@ -88,113 +93,58 @@ struct HomeView: View {
         )
     }
 
+    private var wishlistActions: HomeWishlistActions {
+        HomeWishlistActions(
+            open: { id in path.append(.wishListDetailScreen(wishlistId: id, isFromInfo: false)) },
+            editInfo: { entry in path.append(.editWishlistInfo(wishlistId: entry.0.id, user: entry.1)) },
+            archive: { id in Task { await homeViewModel.archiveWishlist(wishlistId: id) } },
+            delete: { entry in
+                selectedWishlist = entry
+                showDeleteConfirm = true
+            },
+            leave: { entry in
+                selectedWishlist = entry
+                showLeaveConfirm = true
+            }
+        )
+    }
+
     var body: some View {
-        NavigationStack(path: $path) {
-            BaseWishieScreen(
-                background: {
-                    Color.obScreenBg
-                },
-                topBar: {
-                    HomeTopBar(
-                        firstName: authViewModel.userInfo.firstName,
-                        subtitle: headerSubtitle,
-                        homeAppeared: homeAppeared,
-                        onAddTapped: { activeSheet = .add },
-                        onProfileTapped: { isShowProfile = true },
-                        avatarUrl: authViewModel.userInfo.avatarUrl ?? ""
-                    )
-                },
-                content: {
-                    HomeTabSelector(selectedTab: $selectedTab, animation: animation)
-                        .animation(.spring(response: 0.25, dampingFraction: 0.8), value: selectedTab)
-                        .opacity(homeAppeared ? 1 : 0)
-                        .offset(y: homeAppeared ? 0 : 26)
-                        .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.5).delay(0.18), value: homeAppeared)
-                        .padding(.top, 8)
-                        .padding(.bottom, 18)
-                        .padding(.horizontal, 16)
-                    Group {
-                        switch listContent {
-                        case .loading:
-                            // The full-screen loading overlay covers the first load; keep the area
-                            // blank so the empty state can't flash before the lists arrive.
-                            Color.clear
-                        case .failed:
-                            HomeLoadFailedState(
-                                onRetry: { Task { await homeViewModel.getListWishlist() } },
-                                onRefresh: refreshList
-                            )
-                        case .empty:
-                            HomeEmptyState(
-                                selectedTab: selectedTab,
-                                action: {
-                                    path.append(selectedTab == .myList ? Route.createNew : Route.scanQRCode)
-                                    activeSheet = nil
-                                },
-                                onRefresh: refreshList
-                            )
-                        case .list:
-                            wishlistScrollContent
+        GeometryReader { proxy in
+            let mode = WindowLayout.mode(for: proxy.size.width)
+            HStack(spacing: 0) {
+                NavigationStack(path: $path) {
+                    homeRoot
+                        .navigationDestination(for: Route.self) { route in
+                            destination(route)
                         }
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                },
-                contentPadding: 0
-            )
-            .navigationDestination(for: Route.self) { path in
-                switch path {
-                case .createNew:
-                    CreateWishListScreen(path: $path)
-                case .scanQRCode:
-                    ScanQRScreen(path: $path)
-                case .createSuccess(wishlist: let wishlist):
-                    CreateWishlistSuccessScreen(path: $path, wishlist: wishlist)
-                case .qrCodeScreen(wishlistId: let id):
-                    WishlistQRCodeView(wishlistId: id)
-                case .wishListInfoScreen(let preview):
-                    WishListInformationView(preview: preview, path: $path)
-                case .editWishlistInfo(wishlistId: let id, user: let user):
-                    EditWishlistInfoView(wishlistId: id, user: user)
-                case .wishListDetailScreen(wishlistId: let id, isFromInfo: let isFromInfo):
-                    WishlistDetailView(
-                        navigationPath: $path,
-                        wishlistId: id,
-                        isFromInfo: isFromInfo
-                    )
-                default:
-                    EmptyView()
                 }
             }
-            .onChange(of: coordinator.pendingLink) { _, _ in
-                applyPendingLink()
-            }
-            .onChange(of: shareDrainPresenter.itemsAddedCount) { _, _ in
-                Task { await homeViewModel.getListWishlist(showLoading: false) }
-            }
-            .task {
-                // Cold launch: the link may have been set before this view started observing.
-                applyPendingLink()
-                // Not awaited before the list: checkToken() (launch) and login/sign-up/Google
-                // Sign-In already load the profile, so waiting on it here only delayed the list.
-                await homeViewModel.getListWishlist()
-            }
-            .task(id: authViewModel.hasProfileLoadFailed) {
-                // Runs alongside the list load. Retries only a failed profile load after sign-in,
-                // which would otherwise leave the profile empty for the whole session. Keyed on the
-                // flag because Home usually appears before that load has failed.
-                await authViewModel.reloadProfileIfLoadFailed()
-            }
-            .task(id: homeViewModel.isSessionExpired) {
-                guard homeViewModel.isSessionExpired else { return }
-                await authViewModel.handleSessionExpired()
-            }
-            .onAppear {
-                homeAppeared = true
-            }
-            .onDisappear {
-                homeAppeared = false
-            }
+            .environment(\.windowLayoutMode, mode)
+        }
+        .onChange(of: coordinator.pendingLink) { _, _ in
+            applyPendingLink()
+        }
+        .onChange(of: shareDrainPresenter.itemsAddedCount) { _, _ in
+            Task { await homeViewModel.getListWishlist(showLoading: false) }
+        }
+        .task {
+            // Cold launch: the link may have been set before this view started observing.
+            applyPendingLink()
+            // Not awaited before the list: checkToken() (launch) and login/sign-up/Google
+            // Sign-In already load the profile, so waiting on it here only delayed the list.
+            await homeViewModel.getListWishlist()
+            hasLoadedOnce = true
+        }
+        .task(id: authViewModel.hasProfileLoadFailed) {
+            // Runs alongside the list load. Retries only a failed profile load after sign-in,
+            // which would otherwise leave the profile empty for the whole session. Keyed on the
+            // flag because Home usually appears before that load has failed.
+            await authViewModel.reloadProfileIfLoadFailed()
+        }
+        .task(id: homeViewModel.isSessionExpired) {
+            guard homeViewModel.isSessionExpired else { return }
+            await authViewModel.handleSessionExpired()
         }
         .sheet(item: $activeSheet) { type in
             HomeAddSheet(
@@ -257,12 +207,131 @@ struct HomeView: View {
         .showDialogIfNeeded($homeViewModel.isShowError, title: "Something went wrong", message: homeViewModel.errorMessage)
     }
 
+    private var homeRoot: some View {
+        BaseWishieScreen(
+            background: {
+                Color.obScreenBg
+            },
+            topBar: {
+                HomeTopBar(
+                    firstName: authViewModel.userInfo.firstName,
+                    subtitle: headerSubtitle,
+                    homeAppeared: homeAppeared,
+                    onAddTapped: { activeSheet = .add },
+                    onProfileTapped: { isShowProfile = true },
+                    avatarUrl: authViewModel.userInfo.avatarUrl ?? ""
+                )
+            },
+            content: {
+                HomeTabSelector(selectedTab: $selectedTab, animation: animation)
+                    .animation(.spring(response: 0.25, dampingFraction: 0.8), value: selectedTab)
+                    .opacity(homeAppeared ? 1 : 0)
+                    .offset(y: homeAppeared ? 0 : 26)
+                    .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.5).delay(0.18), value: homeAppeared)
+                    .padding(.top, 8)
+                    .padding(.bottom, 18)
+                    .padding(.horizontal, 16)
+                listArea
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            },
+            contentPadding: 0
+        )
+        .onAppear {
+            homeAppeared = true
+            // Coming back from a pushed screen: lists may have changed there. The first load
+            // belongs to the `.task` above, so launch doesn't load twice.
+            guard hasLoadedOnce else { return }
+            Task { await homeViewModel.getListWishlist() }
+        }
+        .onDisappear {
+            homeAppeared = false
+        }
+    }
+
+    @ViewBuilder
+    private var listArea: some View {
+        switch listContent {
+        case .loading:
+            // The full-screen loading overlay covers the first load; keep the area
+            // blank so the empty state can't flash before the lists arrive.
+            Color.clear
+        case .failed:
+            HomeLoadFailedState(
+                onRetry: { Task { await homeViewModel.getListWishlist() } },
+                onRefresh: refreshList
+            )
+        case .empty:
+            HomeEmptyState(
+                selectedTab: selectedTab,
+                action: {
+                    path.append(selectedTab == .myList ? Route.createNew : Route.scanQRCode)
+                    activeSheet = nil
+                },
+                onRefresh: refreshList
+            )
+        case .list:
+            HomePhoneList(
+                entries: orderedWishlists,
+                isOwnList: selectedTab == .myList,
+                currentUserId: currentUserId,
+                tutorialExample: tutorialExample,
+                animation: animation,
+                homeAppeared: homeAppeared,
+                tab: selectedTab,
+                actions: wishlistActions,
+                onRefresh: refreshList
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func destination(_ route: Route) -> some View {
+        switch route {
+        case .createNew:
+            CreateWishListScreen(path: $path)
+        case .scanQRCode:
+            ScanQRScreen(path: $path)
+        case .createSuccess(wishlist: let wishlist):
+            CreateWishlistSuccessScreen(path: $path, wishlist: wishlist)
+        case .qrCodeScreen(wishlistId: let id):
+            WishlistQRCodeView(wishlistId: id)
+        case .wishListInfoScreen(let preview):
+            WishListInformationView(preview: preview, path: $path)
+        case .editWishlistInfo(wishlistId: let id, user: let user):
+            EditWishlistInfoView(wishlistId: id, user: user)
+        case .wishListDetailScreen(wishlistId: let id, isFromInfo: let isFromInfo):
+            detail(wishlistId: id, isFromInfo: isFromInfo)
+        case .archivedWishlists:
+            ArchivedWishlistsView()
+        default:
+            EmptyView()
+        }
+    }
+
+    private func detail(wishlistId: String, isFromInfo: Bool) -> some View {
+        let entry = homeViewModel.entry(for: wishlistId)
+        return WishlistDetailView(
+            wishlistId: wishlistId,
+            wishlist: entry?.0,
+            owner: entry?.1,
+            isFromInfo: isFromInfo,
+            onClose: { _ in
+                path = HomeSelection.pathAfterClosingDetail(path)
+            },
+            onWishlistChange: { homeViewModel.applyUpdatedWishlist($0) }
+        )
+        // A new identity per list, so nothing typed or presented in one list leaks into the next.
+        .id(wishlistId)
+        .modifier(PhoneZoomTransition(sourceID: wishlistId, namespace: animation))
+    }
+
     private func applyPendingLink() {
         guard let link = coordinator.consumePendingLink() else { return }
         // Clear anything covering Home so the widget tap lands visibly and repeated links don't stack.
         activeSheet = nil
         isShowProfile = false
-        path = NavigationPath()
+        path = []
         switch link {
         case .wishlist(let id):
             path.append(Route.wishListDetailScreen(wishlistId: id, isFromInfo: false))
@@ -278,108 +347,19 @@ struct HomeView: View {
         Task { await authViewModel.reloadProfileIfLoadFailed() }
         await Task { await homeViewModel.getListWishlist(showLoading: false) }.value
     }
+}
 
-    @ViewBuilder
-    private var wishlistScrollContent: some View {
-        let split = HomeCardSummary.splitFeatured(currentWishlists) { $0.0 }
-        let isOwnList = selectedTab == .myList
-        ScrollView {
-            LazyVStack(spacing: 14) {
-                if isRefreshing {
-                    DotLottieAnimation(
-                        fileName: "giftloading",
-                        config: AnimationConfig(autoplay: true, loop: true)
-                    )
-                    .view()
-                    .frame(width: 56, height: 56)
-                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
-                }
-                if !hasSeenHomeTutorial {
-                    HomeCompactCard(
-                        wishlist: exampleWishlistForTutorial.0,
-                        owner: exampleWishlistForTutorial.1,
-                        isOwnList: true,
-                        currentUserId: currentUserId
-                    )
-                    .anchorPreference(key: CoachMarkBoundsKey.self, value: .bounds) { ["homeExampleItem": $0] }
-                    .allowsHitTesting(false)
-                    .opacity(0.95)
-                } else {
-                    if let featured = split.featured {
-                        WishlistRow(
-                            wishlist: featured,
-                            index: 0,
-                            animation: animation,
-                            path: $path,
-                            homeAppeared: homeAppeared
-                        ) {
-                            HomeFeaturedCard(
-                                wishlist: featured.0,
-                                owner: featured.1,
-                                isOwnList: isOwnList,
-                                currentUserId: currentUserId
-                            )
-                        } contextMenu: {
-                            contextMenu(for: featured)
-                        }
-                    }
-                    ForEach(Array(split.rest.enumerated()), id: \.element.0.id) { index, wishlist in
-                        WishlistRow(
-                            wishlist: wishlist,
-                            index: index + 1,
-                            animation: animation,
-                            path: $path,
-                            homeAppeared: homeAppeared
-                        ) {
-                            HomeCompactCard(
-                                wishlist: wishlist.0,
-                                owner: wishlist.1,
-                                isOwnList: isOwnList,
-                                currentUserId: currentUserId
-                            )
-                        } contextMenu: {
-                            contextMenu(for: wishlist)
-                        }
-                    }
-                }
-            }
-            .padding(.bottom, 32)
-        }
-        .scrollIndicators(.hidden)
-        .refreshable {
-            withAnimation(.easeOut(duration: 0.2)) { isRefreshing = true }
-            await refreshList()
-            withAnimation(.easeIn(duration: 0.2)) { isRefreshing = false }
-        }
-    }
+/// The zoom from a Home card into its Detail. iPhone only: on iPad the list opens beside the
+/// sidebar or over a grid where the zoom has no card to come from after a rotation.
+private struct PhoneZoomTransition: ViewModifier {
+    let sourceID: String
+    let namespace: Namespace.ID
 
-    @ViewBuilder
-    private func contextMenu(for wishlist: (WishlistModel, UserModel)) -> some View {
-        switch selectedTab {
-        case .myList:
-            Button {
-                path.append(Route.editWishlistInfo(wishlistId: wishlist.0.id, user: wishlist.1))
-            } label: {
-                Label("Change info", systemImage: "pencil")
-            }
-            Button {
-                Task { await homeViewModel.archiveWishlist(wishlistId: wishlist.0.id) }
-            } label: {
-                Label("Archive", systemImage: "archivebox")
-            }
-            Button(role: .destructive) {
-                selectedWishlist = wishlist
-                showDeleteConfirm = true
-            } label: {
-                Label("Delete", systemImage: "trash")
-            }
-        case .friendsList:
-            Button(role: .destructive) {
-                selectedWishlist = wishlist
-                showLeaveConfirm = true
-            } label: {
-                Label("Leave", systemImage: "rectangle.portrait.and.arrow.right")
-            }
+    func body(content: Content) -> some View {
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            content.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
+        } else {
+            content
         }
     }
 }

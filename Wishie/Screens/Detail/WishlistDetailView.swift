@@ -16,11 +16,16 @@ private struct SheetHeightPreferenceKey: PreferenceKey {
     }
 }
 
+/// Why Detail asks its host to close it.
+enum WishlistDetailCloseReason {
+    case back
+    case noLongerMember
+}
+
 struct WishlistDetailView: View {
     @State private var offsetY: CGFloat = 0
     @State private var channelExpnand: Bool = true
     @State private var appExpnand: Bool = true
-    @Environment(\.dismiss) private var dismiss
     @State private var sheetHeight: CGFloat = .zero
     @State private var showSuggestGiftsSheet: Bool = false
     @State private var isSharing: Bool = false
@@ -31,15 +36,35 @@ struct WishlistDetailView: View {
     @State private var dialogAfterItemSheet: ItemSheetFollowUp?
     @StateObject private var viewModel: WishlistDetailViewController = WishlistDetailViewController()
     @EnvironmentObject private var shareDrainPresenter: ShareDrainPresenter
-    @Binding var navigationPath: NavigationPath
     @Namespace private var ns
-    var wishlist: WishlistModel?
-    var owner: UserModel?
+    let wishlistId: String
+    let wishlist: WishlistModel?
+    let owner: UserModel?
+    let isFromInfo: Bool
+    let showsBackButton: Bool
+    let onClose: (WishlistDetailCloseReason) -> Void
+    let onWishlistChange: (WishlistModel) -> Void
     var currentUserId: String? {
         UserDefaults.standard.string(forKey: WishieConstants.userIdKey)
     }
-    var wishlistId: String?
-    var isFromInfo: Bool = false
+
+    init(
+        wishlistId: String,
+        wishlist: WishlistModel?,
+        owner: UserModel?,
+        isFromInfo: Bool,
+        showsBackButton: Bool = true,
+        onClose: @escaping (WishlistDetailCloseReason) -> Void,
+        onWishlistChange: @escaping (WishlistModel) -> Void = { _ in }
+    ) {
+        self.wishlistId = wishlistId
+        self.wishlist = wishlist
+        self.owner = owner
+        self.isFromInfo = isFromInfo
+        self.showsBackButton = showsBackButton
+        self.onClose = onClose
+        self.onWishlistChange = onWishlistChange
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -53,7 +78,7 @@ struct WishlistDetailView: View {
                 // fall back to the owner name the detail response already carries.
                 owner: owner?.getFullName() ?? viewModel.wishlistInfo.ownerName
             ) {
-                close()
+                onClose(.back)
             } content: {
                 VStack (spacing: 20) {
                     headerContent()
@@ -279,12 +304,10 @@ struct WishlistDetailView: View {
             $viewModel.showNoLongerMemberNotice,
             title: "You're no longer in this list",
             message: "You've left this wishlist, so its gifts can't be picked from here.",
-            onOk: { close() }
+            onOk: { onClose(.noLongerMember) }
         )
         .task {
-            let id = wishlistId ?? wishlist?.id
-            guard let id else { return }
-            await viewModel.getDetailWishlist(wishlistId: id, showInitialLoading: wishlist == nil)
+            await viewModel.getDetailWishlist(wishlistId: wishlistId, showInitialLoading: wishlist == nil)
         }
         .onAppear(perform: {
             guard let wishlist else { return }
@@ -293,8 +316,10 @@ struct WishlistDetailView: View {
         // Items shared from other apps are uploaded when Wishie comes back to the foreground, often
         // while this screen is still open: without a reload they only appear after leaving it.
         .onChange(of: shareDrainPresenter.itemsAddedCount) { _, _ in
-            guard let id = wishlistId ?? wishlist?.id else { return }
-            Task { await viewModel.getDetailWishlist(wishlistId: id) }
+            Task { await viewModel.getDetailWishlist(wishlistId: wishlistId) }
+        }
+        .onChange(of: viewModel.wishlistInfo) { _, newValue in
+            onWishlistChange(newValue)
         }
         .navigationBarBackButtonHidden()
     }
@@ -769,14 +794,6 @@ struct WishlistDetailView: View {
                 viewModel.showBottomSheet = false
             }
         )
-    }
-
-    private func close() {
-        if isFromInfo {
-            navigationPath.removeLast(navigationPath.count)
-        } else {
-            dismiss()
-        }
     }
 
     private func presentDialogAfterItemSheet() {

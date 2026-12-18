@@ -15,4 +15,8 @@ final class InMemoryKeychain: KeychainStoring {
     func delete(key: String) {
         storage[key] = nil
     }
+
+    func deleteAll() {
+        storage.removeAll()
+    }
 }

@@ -18,6 +18,8 @@ struct WishieApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        // First: Firebase, Google Sign-In and SessionStore all read the Keychain.
+        FreshInstallKeychainReset().runIfNeeded()
         if FirebaseApp.app() == nil {
 
             FirebaseApp.configure()

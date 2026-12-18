@@ -33,6 +33,8 @@ struct WishlistDetailWideHeader: View {
             Color(hex: theme.primary).lightened(by: 0.45)
                 .ignoresSafeArea(edges: .top)
         )
+        // A new list must not inherit the previous list's expanded byline.
+        .onChange(of: summary.bylineText) { _, _ in isBylineExpanded = false }
     }
 
     // MARK: - Buttons
@@ -141,6 +143,8 @@ struct WishlistDetailWideHeader: View {
 
     private var bylineText: Text {
         Text(summary.bylineText)
+            .font(.wishies(.medium, 15))
+            .foregroundStyle(Color.obInk)
     }
 
     private func bylineButton(isExpanded: Bool) -> some View {
@@ -148,8 +152,6 @@ struct WishlistDetailWideHeader: View {
             withAnimation(.easeInOut(duration: 0.2)) { isBylineExpanded.toggle() }
         } label: {
             bylineText
-                .font(.wishies(.medium, 15))
-                .foregroundStyle(Color.obInk)
                 .lineLimit(isExpanded ? nil : 1)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)

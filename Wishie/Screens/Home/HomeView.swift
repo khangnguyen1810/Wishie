@@ -228,6 +228,7 @@ struct HomeView: View {
         .sheet(item: $activeSheet) { type in
             HomeAddSheet(
                 type: type,
+                bottomPadding: layoutMode == .phone ? 0 : 16,
                 onScanQR: {
                     path.append(Route.scanQRCode)
                     activeSheet = nil
@@ -239,7 +240,9 @@ struct HomeView: View {
             )
             .frame(idealWidth: layoutMode == .phone ? nil : 400)
             .presentationSizing(.fitted)
-            .presentationDetents([.fraction(0.2)])
+            // A fraction detent is taken of the fitted size on iPad, which crushed the sheet to a
+            // sliver; there the fitted content height is the size, so only iPhone gets the detent.
+            .presentationDetents(layoutMode == .phone ? [.fraction(0.2)] : [.large])
             .presentationDragIndicator(.visible)
         }
         .fullScreenCover(isPresented: $isShowProfile) {

@@ -130,7 +130,13 @@ struct WishlistDetailView: View {
                 }
             )
             .navigationTransition(.zoom(sourceID: "addButton", in: ns))
-            .presentationDetents([.height(340)])
+            // iPad shows a wide floating form sheet: fitted hugs the options instead, with room
+            // above the grabber. Its height is the content's, so the 340pt detent is iPhone-only
+            // (on iPad it would clip the last option once the top padding is added).
+            .padding(.top, layoutMode == .phone ? 0 : 16)
+            .frame(idealWidth: layoutMode == .phone ? nil : 420)
+            .presentationSizing(.fitted)
+            .presentationDetents(layoutMode == .phone ? [.height(340)] : [.large])
         }
         .sheet(
             isPresented: $viewModel.showAddItemManualSheet,
@@ -616,6 +622,9 @@ struct WishlistDetailView: View {
         }
         .padding(.top, 12)
         .padding(.horizontal, 22)
+        // iPad shows a floating form sheet with no bottom safe area, so without this the last
+        // button sits on the rounded bottom edge and gets clipped. Measured into the detent below.
+        .padding(.bottom, layoutMode == .phone ? 0 : 22)
         .background(Color.white)
         .overlay(
             GeometryReader { proxy in

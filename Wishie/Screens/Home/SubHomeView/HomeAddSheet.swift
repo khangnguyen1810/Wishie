@@ -7,6 +7,9 @@ import SwiftUI
 
 struct HomeAddSheet: View {
     var type: SheetType
+    // Extra space under the options on iPad, whose floating sheet has no bottom safe area. It is
+    // inside the gradient so the sheet's default background never shows below it.
+    var bottomPadding: CGFloat = 0
     var onScanQR: () -> Void
     var onCreateNew: () -> Void
 
@@ -29,6 +32,7 @@ struct HomeAddSheet: View {
                         .onTapGesture(perform: onCreateNew)
                 }
                 .padding()
+                .padding(.bottom, bottomPadding)
             }
         }
     }

@@ -474,8 +474,8 @@ struct HomeView: View {
                 guard layoutMode == .split else { return }
                 createdWishlistId = id
             })
-        case .qrCodeScreen(wishlistId: let id):
-            WishlistQRCodeView(wishlistId: id)
+        case .qrCodeScreen(wishlist: let wishlist):
+            WishlistQRCodeView(wishlist: wishlist)
         case .wishListInfoScreen(let preview):
             WishListInformationView(preview: preview, path: $path)
         case .editWishlistInfo(wishlistId: let id, user: let user):

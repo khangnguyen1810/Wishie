@@ -27,6 +27,8 @@
 	<array>
 		<string>fetch</string>
 	</array>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Wishie saves your wishlist's QR code to your photos so you can share it later.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

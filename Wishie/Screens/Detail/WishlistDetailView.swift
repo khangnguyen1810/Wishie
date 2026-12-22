@@ -106,7 +106,7 @@ struct WishlistDetailView: View {
                 .presentationCornerRadius(26)
         }
         .fullScreenCover(isPresented: $isSharing) {
-            WishlistQRCodeView(wishlistId: viewModel.wishlistInfo.id)
+            WishlistQRCodeView(wishlist: viewModel.wishlistInfo)
         }
         .sheet(isPresented: $viewModel.showAddItemOptionSheet) {
             AddItemOptionSheet(

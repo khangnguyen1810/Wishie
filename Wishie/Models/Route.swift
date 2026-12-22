@@ -12,7 +12,8 @@ enum Route: Hashable {
     case scanQRCode
     /// Carries the created list so the success screen can show its card without a refetch.
     case createSuccess(wishlist: WishlistModel)
-    case qrCodeScreen(wishlistId: String)
+    /// Carries the list so the QR screen can show its name and theme without a refetch.
+    case qrCodeScreen(wishlist: WishlistModel)
     case wishListInfoScreen(preview: WishlistJoinPreview)
     case wishListDetailScreen(wishlistId: String, isFromInfo: Bool)
     case editProfile

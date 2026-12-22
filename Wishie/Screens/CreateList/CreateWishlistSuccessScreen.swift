@@ -52,7 +52,7 @@ struct CreateWishlistSuccessScreen: View {
                 CreateBottomDock {
                     VStack(spacing: 4) {
                         WishiePrimaryButton(title: "Share with friends", systemImage: "qrcode") {
-                            path.append(Route.qrCodeScreen(wishlistId: wishlist.id))
+                            path.append(Route.qrCodeScreen(wishlist: wishlist))
                         }
                         Button(action: backToHome) {
                             Text("Back to Home")

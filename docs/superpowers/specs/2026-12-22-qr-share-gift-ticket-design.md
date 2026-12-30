@@ -51,9 +51,11 @@ first mockup).
 - **Copy link**: copies the join URL. The label becomes "Copied" for 2 seconds and VoiceOver announces it.
 - **Save image**: saves the same image to Photos with add-only permission. "Saved" feedback as above. If access is
   denied or saving fails, show a dialog that says so.
-- **Loading**: the ticket shows at once with the name, pills and a `theme.tile` placeholder of the QR's size.
+- **Loading**: the ticket shows at once with the name, pills and a `theme.tile` placeholder of the QR's size,
+  with the `giftloading` animation on it while the code loads.
   The three actions are disabled until the code is ready.
 - **Errors**: today's messages stay. The dialog is unchanged.
+- **Members**: tapping share on the wishlist detail shows the owner-only dialog there; this screen doesn't open.
 
 ## Data
 

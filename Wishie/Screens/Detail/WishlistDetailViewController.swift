@@ -48,6 +48,9 @@ class WishlistDetailViewController: ObservableObject {
     @Published var newItemRemoteImageUrl: String? = nil
     @Published var newItemPrice: String = ""
     @Published var showDuplicateItemDialog: Bool = false
+    @Published var isSharing: Bool = false
+    /// A member tapped Share: explained here instead of opening a QR screen that can only fail.
+    @Published var showOwnerOnlyShareNotice: Bool = false
     private var wishlistService: WishlistServiceProtocol
     private var authService: AuthenticateServiceProtocol
     private var productMetadataService: ProductMetadataServiceProtocol
@@ -96,6 +99,18 @@ class WishlistDetailViewController: ObservableObject {
             isOwner: wishlistInfo.isOwner(),
             currentUserId: UserDefaults.standard.string(forKey: WishieConstants.userIdKey)
         )
+    }
+
+    /// Only a known member is stopped here. While the list is still loading the role is unknown,
+    /// so the QR screen opens and the server decides (it answers a member with 403).
+    func shareWishlist(
+        currentUserId: String? = UserDefaults.standard.string(forKey: WishieConstants.userIdKey)
+    ) {
+        if let currentUserId, wishlistInfo.members[currentUserId] == .member {
+            showOwnerOnlyShareNotice = true
+        } else {
+            isSharing = true
+        }
     }
 
     static let cannotPickMessage = "You can't pick gifts in this list."

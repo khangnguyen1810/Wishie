@@ -100,8 +100,11 @@ final class MockWishlistService: WishlistServiceProtocol, @unchecked Sendable {
 
     var inviteCodeResult: Result<String, WishieError> = .success("K7XQPM2Z")
     private(set) var inviteCodeRequestedWishlistIds: [String] = []
+    /// Holds `getInviteCode` in flight until the test opens it.
+    var inviteCodeGate: AsyncGate?
     func getInviteCode(wishlistId: String) async -> Result<String, WishieError> {
         inviteCodeRequestedWishlistIds.append(wishlistId)
+        if let inviteCodeGate { try? await inviteCodeGate.wait() }
         return inviteCodeResult
     }
 

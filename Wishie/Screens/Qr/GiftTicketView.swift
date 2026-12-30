@@ -3,6 +3,7 @@
 //  Wishie
 //
 
+import DotLottie
 import SwiftUI
 
 /// A wishlist's invite as a gift ticket: its name on the theme colour, a tear line, then the QR code.
@@ -10,6 +11,8 @@ struct GiftTicketView: View {
     let content: GiftTicketContent
     /// `nil` while the invite code loads: a placeholder of the same size keeps the layout still.
     let code: QRCodeMatrix?
+    /// Animates the placeholder. Off once loading failed, so it doesn't look like it's still trying.
+    var isLoading = false
 
     @Environment(\.displayScale) private var displayScale
 
@@ -82,7 +85,18 @@ struct GiftTicketView: View {
             } else {
                 RoundedRectangle(cornerRadius: 16)
                     .fill(tile)
-                    .accessibilityLabel("Loading QR code")
+                    .overlay {
+                        if isLoading {
+                            DotLottieAnimation(
+                                fileName: "giftloading",
+                                config: AnimationConfig(autoplay: true, loop: true)
+                            )
+                            .view()
+                            .frame(width: 96, height: 96)
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(isLoading ? "Loading QR code" : "QR code unavailable")
             }
         }
         .aspectRatio(1, contentMode: .fit)
@@ -187,7 +201,8 @@ enum GiftTicketImage {
                 content: GiftTicketContent(
                     wishlist: WishlistModel(name: "A long name that wraps onto two lines", userCreateId: "u1")
                 ),
-                code: nil
+                code: nil,
+                isLoading: true
             )
         }
         .padding(24)

@@ -59,6 +59,21 @@ struct WishlistQRCodeViewModelTests {
         #expect(service.inviteCodeRequestedWishlistIds.count == 1)
     }
 
+    @Test func isLoadingWhileTheInviteCodeIsInFlight() async {
+        let gate = AsyncGate()
+        service.inviteCodeGate = gate
+        let viewModel = makeViewModel()
+
+        let load = Task { await viewModel.loadQRCode(wishlistId: "w1") }
+        await gate.waitUntilEntered()
+        #expect(viewModel.isLoading)
+
+        gate.open()
+        await load.value
+        #expect(!viewModel.isLoading)
+        #expect(viewModel.qrCode != nil)
+    }
+
     @Test(arguments: [
         (403, "Only the wishlist owner can share an invite code."),
         (500, "Couldn't load the invite code. Please try again.")

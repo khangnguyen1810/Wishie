@@ -14,6 +14,10 @@ enum QRShareConfirmation: Equatable, Sendable {
 
 @MainActor
 final class WishlistQRCodeViewModel: ObservableObject {
+    /// Shared with the wishlist detail, which stops a member before this screen opens.
+    static let cannotShareTitle = "Can't share this wishlist"
+    static let ownerOnlyMessage = "Only the wishlist owner can share an invite code."
+
     @Published private(set) var qrCode: QRCodeMatrix?
     @Published private(set) var isLoading: Bool = false
     @Published private(set) var confirmation: QRShareConfirmation?
@@ -61,7 +65,7 @@ final class WishlistQRCodeViewModel: ObservableObject {
             qrCode = matrix
         case .failure(let error):
             if case .server(403, _, _, _) = error {
-                showLoadError("Only the wishlist owner can share an invite code.")
+                showLoadError(Self.ownerOnlyMessage)
             } else {
                 showLoadError("Couldn't load the invite code. Please try again.")
             }
@@ -96,7 +100,7 @@ final class WishlistQRCodeViewModel: ObservableObject {
     }
 
     private func showLoadError(_ message: String) {
-        showError(title: "Can't share this wishlist", message: message)
+        showError(title: Self.cannotShareTitle, message: message)
     }
 
     private func showSaveError(_ message: String) {

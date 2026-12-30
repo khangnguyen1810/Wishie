@@ -44,7 +44,6 @@ struct WishlistDetailView: View {
     @State private var appExpnand: Bool = true
     @State private var sheetHeight: CGFloat = .zero
     @State private var showSuggestGiftsSheet: Bool = false
-    @State private var isSharing: Bool = false
     @State private var isEditing: Bool = false
     @State private var hasAppliedInitialWishlist: Bool = false
     @State private var showLinkNotValidOrNotExist: Bool = false
@@ -105,7 +104,7 @@ struct WishlistDetailView: View {
                 .presentationDragIndicator(.hidden)
                 .presentationCornerRadius(26)
         }
-        .fullScreenCover(isPresented: $isSharing) {
+        .fullScreenCover(isPresented: $viewModel.isSharing) {
             WishlistQRCodeView(wishlist: viewModel.wishlistInfo)
         }
         .sheet(isPresented: $viewModel.showAddItemOptionSheet) {
@@ -276,6 +275,11 @@ struct WishlistDetailView: View {
             message: "Someone has already picked this gift. Have a look at the others!"
         )
         .showDialogIfNeeded(
+            $viewModel.showOwnerOnlyShareNotice,
+            title: WishlistQRCodeViewModel.cannotShareTitle,
+            message: WishlistQRCodeViewModel.ownerOnlyMessage
+        )
+        .showDialogIfNeeded(
             $viewModel.showNoLongerMemberNotice,
             title: "You're no longer in this list",
             message: "You've left this wishlist, so its gifts can't be picked from here.",
@@ -309,7 +313,6 @@ struct WishlistDetailView: View {
     private var phoneBody: some View {
         ZStack(alignment: .bottom) {
             StickyHeaderView(
-                isSharing: $isSharing,
                 headerBgColor: viewModel.wishlistInfo.theme.primary,
                 buttonColor: viewModel.wishlistInfo.theme.secondary,
                 titlePage: "Wishlist detail",
@@ -318,7 +321,8 @@ struct WishlistDetailView: View {
                 // fall back to the owner name the detail response already carries.
                 owner: owner?.getFullName() ?? viewModel.wishlistInfo.ownerName,
                 titleFocus: $isTitleFocused,
-                backAction: showsBackButton ? { onClose(.back) } : nil
+                backAction: showsBackButton ? { onClose(.back) } : nil,
+                onShare: { viewModel.shareWishlist() }
             ) {
                 VStack (spacing: 20) {
                     headerContent()
@@ -386,7 +390,7 @@ struct WishlistDetailView: View {
             titleFocus: $isTitleFocused,
             onBack: { onClose(.back) },
             onEdit: onEditInfo,
-            onShare: { isSharing = true },
+            onShare: { viewModel.shareWishlist() },
             onAdd: { viewModel.showAddItemOptionSheet = true },
             onSelectItem: { item in
                 viewModel.itemSelected = item

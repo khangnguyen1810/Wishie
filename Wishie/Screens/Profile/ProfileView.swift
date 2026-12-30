@@ -1,6 +1,4 @@
 import SwiftUI
-import DotLottie
-import SDWebImageSwiftUI
 
 struct ProfileView: View {
     @EnvironmentObject private var authViewModel: AuthViewModel
@@ -9,6 +7,7 @@ struct ProfileView: View {
     @State private var path: [Route] = []
     /// Used only by the split layout; the stacked layout pushes sections instead.
     @State private var selectedSection: ProfileSection = .personalInfo
+    @State private var isConfirmingLogOut = false
     /// Sections and pushed screens report saves here, so the overlay dims the whole window and
     /// not only the reading column beside the iPad sidebar.
     @StateObject private var loadingHost = FullScreenLoadingHost()
@@ -25,7 +24,7 @@ struct ProfileView: View {
                         selection: selectedSection,
                         onSelect: select,
                         onBack: { dismiss() },
-                        onLogOut: { authViewModel.logOut() }
+                        onLogOut: { isConfirmingLogOut = true }
                     )
                 }
                 // One stack for both layouts: two stacks in an if/else would get a new identity on
@@ -58,6 +57,13 @@ struct ProfileView: View {
                 authViewModel.userInfo = updated
             }
         }
+        .showDialogIfNeeded(
+            $isConfirmingLogOut,
+            title: "Log out?",
+            message: "You can sign back in any time.",
+            showCancel: true,
+            onOk: { authViewModel.logOut() }
+        )
         .hostsFullScreenLoading(loadingHost)
         // After loading, so a dialog (such as an error once a save fails) sits above the spinner.
         .hostsFullScreenDialogs(dialogHost)
@@ -124,131 +130,15 @@ struct ProfileView: View {
     // MARK: Stacked layout
 
     private var stackedProfile: some View {
-        BaseWishieScreen {
-            TopAppBar {
-                Circle()
-                    .fill(.lightYellow)
-                    .frame(width: 40, height: 40)
-                    .overlay {
-                        Image("back_icon")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 17)
-                    }
-                    .onTapGesture {
-                        dismiss()
-                    }
-            } center: {
-                Text("Profile")
-                    .font(.wishies(.bold, 20))
-                    .foregroundStyle(.black)
-            } trailing: {
-                Circle()
-                    .fill(.lightYellow)
-                    .frame(width: 40, height: 40)
-                    .overlay {
-                        Image("edit_icon")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 17)
-                    }
-                    .onTapGesture {
-                        path.append(Route.editProfile)
-                    }
-            }
-        } content: {
-            ScrollView {
-                VStack(spacing: 24) {
-                    avatarView
-                        .padding(.top, 20)
-
-                    if !authViewModel.userInfoError.isEmpty {
-                        Text(authViewModel.userInfoError)
-                            .font(.wishies(.regular, 15))
-                            .foregroundStyle(.wishiePink)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 16)
-                    }
-
-                    VStack(spacing: 0) {
-                        profileInfoRow(label: "Full Name", value: authViewModel.userInfo.getFullName())
-                        profileInfoRow(label: "Date of Birth", value: authViewModel.userInfo.dateOfBirth.toShortDateString())
-                        profileInfoRow(label: "Email", value: authViewModel.userInfo.email)
-                        profileInfoRow(label: "Phone", value: authViewModel.userInfo.phone)
-                        profileInfoRow(
-                            label: "Interests",
-                            value: authViewModel.userInfo.interests.isEmpty ? "-" : "\(authViewModel.userInfo.interests.count) selected"
-                        )
-                        .onTapGesture {
-                            path.append(Route.editInterests)
-                        }
-                        profileInfoRow(label: "Archived wishlists", value: "")
-                            .onTapGesture {
-                                path.append(Route.archivedWishlists)
-                            }
-                    }
-                }
-                .padding(.vertical, 10)
-                .padding(.horizontal, 16)
-            }
-
-            WishieButton(
-                title: "Log out",
-                enabled: true,
-                filColor: .wishiePink,
-                titleColor: .black
-            ) {
-                authViewModel.logOut()
-            }
-            .padding(.bottom, 20)
-        }
-    }
-
-    @ViewBuilder
-    private var avatarView: some View {
-
-        if let avatarUrl = authViewModel.userInfo.avatarUrl,
-           !avatarUrl.isEmpty {
-
-            WishieWebImage(url: avatarUrl)
-                .transition(.fade(duration: 0.25))
-                .frame(width: 100, height: 100)
-                .clipped()
-                .clipShape(Circle())
-            .transition(.fade(duration: 0.25))
-            .frame(width: 100, height: 100)
-            .clipped()
-            .clipShape(Circle())
-
-        } else {
-
-            Circle()
-                .fill(.lightYellow)
-                .frame(width: 100, height: 100)
-                .overlay {
-                    Image("user")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 50)
-                }
-        }
-    }
-
-    @ViewBuilder
-    private func profileInfoRow(label: String, value: String) -> some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .center) {
-                Text(label)
-                    .font(.wishies(.regular, 16))
-                    .foregroundStyle(.black)
-                Spacer()
-                Text(value.isEmpty ? "-" : value)
-                    .font(.wishies(.bold, 16))
-                    .foregroundStyle(.black)
-                    .multilineTextAlignment(.trailing)
-            }
-            .padding(.vertical, 14)
-        }
+        ProfileStackedView(
+            user: authViewModel.userInfo,
+            errorMessage: authViewModel.userInfoError,
+            onBack: { dismiss() },
+            onEdit: { path.append(.editProfile) },
+            onEditInterests: { path.append(.editInterests) },
+            onOpenArchived: { path.append(.archivedWishlists) },
+            onLogOut: { isConfirmingLogOut = true }
+        )
     }
 }
 

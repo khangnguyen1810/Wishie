@@ -165,6 +165,29 @@ struct AuthenticateServiceTests {
         #expect(stubClient.sentEndpoints.first?.method == "PATCH")
     }
 
+    /// Editing another field must not save a birthday the user never picked.
+    @Test func updateUserInfoLeavesOutAnUnsetBirthday() async throws {
+        let stubClient = StubAPIClient()
+        stubClient.sendResults = [sampleProfile(dateOfBirth: nil)]
+        let service = AuthenticateService(apiClient: stubClient, sessionStore: SessionStore(keychain: InMemoryKeychain(), widgetAccount: nil, shareInbox: nil))
+
+        try await service.updateUserInfo(userId: "u1", firstName: "Ada", lastName: "Lovelace", phone: "999", dateOfBirth: nil)
+
+        guard case .json(let data)? = stubClient.sentEndpoints.first?.body else {
+            Issue.record("expected a JSON body")
+            return
+        }
+        let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(json["phone"] as? String == "999")
+        #expect(json.keys.contains("dateOfBirth") == false)
+    }
+
+    /// Reproduces "a Google account's birthday shows as today": the server sent none, and the model
+    /// filled in the current date.
+    @Test func profileWithoutABirthdayHasNone() {
+        #expect(UserModel(profile: sampleProfile(dateOfBirth: nil)).dateOfBirth == nil)
+    }
+
     @Test func updateUserInterestsSendsAPatchToProfilesMeInterests() async throws {
         let stubClient = StubAPIClient()
         stubClient.sendResults = [sampleProfile(interests: ["books"], hasCompletedInterestsSetup: true)]

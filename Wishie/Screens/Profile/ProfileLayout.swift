@@ -69,6 +69,21 @@ enum ProfileLayout {
         return catalog.flatMap(\.items).filter { picked.contains($0.id) }
     }
 
+    /// The first few interests by name, for the Interests row of the stacked layout.
+    /// When the profile failed to load, an empty list means "unknown", so it doesn't invite the user to
+    /// pick again: that would replace the interests they already saved.
+    static func interestsSummary(
+        for ids: [String],
+        didLoad: Bool = true,
+        in catalog: [HobbyCategory] = hobbyCategories
+    ) -> String {
+        let names = interestItems(for: ids, in: catalog).map(\.name)
+        guard !names.isEmpty else { return didLoad ? "Pick some to get better gift ideas" : "-" }
+        let shown = names.prefix(3).joined(separator: ", ")
+        let hiddenCount = names.count - 3
+        return hiddenCount > 0 ? "\(shown) +\(hiddenCount)" : shown
+    }
+
     static func interestsHint(count: Int) -> String {
         count == 0 ? "None yet" : "\(count) picked"
     }

@@ -54,7 +54,7 @@ struct ProfileInfoPane: View {
     private var detailsCard: some View {
         VStack(spacing: 0) {
             ProfileDetailRow(label: "Full name", value: user.getFullName())
-            ProfileDetailRow(label: "Date of birth", value: user.dateOfBirth.toShortDateString())
+            ProfileDetailRow(label: "Date of birth", value: user.dateOfBirth?.toShortDateString() ?? "")
             ProfileDetailRow(label: "Email", value: user.email)
             ProfileDetailRow(label: "Phone", value: user.phone, showsDivider: false)
         }

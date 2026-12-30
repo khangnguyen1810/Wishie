@@ -56,4 +56,32 @@ struct ProfileLayoutTests {
     func interestsHint(count: Int, expected: String) {
         #expect(ProfileLayout.interestsHint(count: count) == expected)
     }
+
+    @Test(arguments: [
+        ([], "Pick some to get better gift ideas"),
+        (["retired_id"], "Pick some to get better gift ideas"),
+        (["music"], "Music"),
+        (["reading", "music", "gaming"], "Reading, Music, Gaming"),
+        (["traveling", "gaming", "retired_id", "music", "reading"], "Reading, Music, Gaming +1"),
+    ] as [([String], String)])
+    func interestsSummary(ids: [String], expected: String) {
+        let catalog = [
+            HobbyCategory(id: "a", title: "A", items: [
+                HobbyItem(id: "reading", name: "Reading", emoji: "📚"),
+                HobbyItem(id: "music", name: "Music", emoji: "🎵"),
+            ]),
+            HobbyCategory(id: "b", title: "B", items: [
+                HobbyItem(id: "gaming", name: "Gaming", emoji: "🎮"),
+                HobbyItem(id: "traveling", name: "Traveling", emoji: "✈️"),
+            ]),
+        ]
+
+        #expect(ProfileLayout.interestsSummary(for: ids, in: catalog) == expected)
+    }
+
+    /// After a failed load the list is empty because it is unknown, so don't suggest picking again.
+    @Test func interestsSummaryDoesNotInviteWhenTheProfileDidNotLoad() {
+        #expect(ProfileLayout.interestsSummary(for: [], didLoad: false) == "-")
+        #expect(ProfileLayout.interestsSummary(for: ["music"], didLoad: false) == "Music")
+    }
 }

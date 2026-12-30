@@ -14,7 +14,8 @@ struct UserModel: Codable, Hashable {
     var email: String = ""
     var phone: String = ""
     var password: String = ""
-    var dateOfBirth: Date = Date()
+    /// Nil until the user picks one; Google sign-in does not provide it.
+    var dateOfBirth: Date? = nil
     var avatarUrl: String? = nil
     var interests: [String] = []
     var hasCompletedInterestsSetup: Bool = false

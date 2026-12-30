@@ -101,11 +101,17 @@ class WishlistDetailViewController: ObservableObject {
         )
     }
 
-    /// Only a known member is stopped here. While the list is still loading the role is unknown,
-    /// so the QR screen opens and the server decides (it answers a member with 403).
+    /// Every loaded list has at least its owner in `members`, so none means the load failed and
+    /// `wishlistInfo` is still the placeholder. Its made-up id would get a 403 even for the owner,
+    /// so load the real list before deciding. `getDetailWishlist` reports a failed reload.
     func shareWishlist(
+        wishlistId: String,
         currentUserId: String? = UserDefaults.standard.string(forKey: WishieConstants.userIdKey)
-    ) {
+    ) async {
+        if wishlistInfo.members.isEmpty {
+            await getDetailWishlist(wishlistId: wishlistId, showInitialLoading: true)
+            guard !wishlistInfo.members.isEmpty else { return }
+        }
         if let currentUserId, wishlistInfo.members[currentUserId] == .member {
             showOwnerOnlyShareNotice = true
         } else {

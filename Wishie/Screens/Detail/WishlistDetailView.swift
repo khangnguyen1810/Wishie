@@ -322,7 +322,7 @@ struct WishlistDetailView: View {
                 owner: owner?.getFullName() ?? viewModel.wishlistInfo.ownerName,
                 titleFocus: $isTitleFocused,
                 backAction: showsBackButton ? { onClose(.back) } : nil,
-                onShare: { viewModel.shareWishlist() }
+                onShare: { Task { await viewModel.shareWishlist(wishlistId: wishlistId) } }
             ) {
                 VStack (spacing: 20) {
                     headerContent()
@@ -390,7 +390,7 @@ struct WishlistDetailView: View {
             titleFocus: $isTitleFocused,
             onBack: { onClose(.back) },
             onEdit: onEditInfo,
-            onShare: { viewModel.shareWishlist() },
+            onShare: { Task { await viewModel.shareWishlist(wishlistId: wishlistId) } },
             onAdd: { viewModel.showAddItemOptionSheet = true },
             onSelectItem: { item in
                 viewModel.itemSelected = item

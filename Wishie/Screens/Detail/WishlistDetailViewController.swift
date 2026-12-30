@@ -48,6 +48,9 @@ class WishlistDetailViewController: ObservableObject {
     @Published var newItemRemoteImageUrl: String? = nil
     @Published var newItemPrice: String = ""
     @Published var showDuplicateItemDialog: Bool = false
+    @Published var isSharing: Bool = false
+    /// A member tapped Share: explained here instead of opening a QR screen that can only fail.
+    @Published var showOwnerOnlyShareNotice: Bool = false
     private var wishlistService: WishlistServiceProtocol
     private var authService: AuthenticateServiceProtocol
     private var productMetadataService: ProductMetadataServiceProtocol
@@ -96,6 +99,24 @@ class WishlistDetailViewController: ObservableObject {
             isOwner: wishlistInfo.isOwner(),
             currentUserId: UserDefaults.standard.string(forKey: WishieConstants.userIdKey)
         )
+    }
+
+    /// Every loaded list has at least its owner in `members`, so none means the load failed and
+    /// `wishlistInfo` is still the placeholder. Its made-up id would get a 403 even for the owner,
+    /// so load the real list before deciding. `getDetailWishlist` reports a failed reload.
+    func shareWishlist(
+        wishlistId: String,
+        currentUserId: String? = UserDefaults.standard.string(forKey: WishieConstants.userIdKey)
+    ) async {
+        if wishlistInfo.members.isEmpty {
+            await getDetailWishlist(wishlistId: wishlistId, showInitialLoading: true)
+            guard !wishlistInfo.members.isEmpty else { return }
+        }
+        if let currentUserId, wishlistInfo.members[currentUserId] == .member {
+            showOwnerOnlyShareNotice = true
+        } else {
+            isSharing = true
+        }
     }
 
     static let cannotPickMessage = "You can't pick gifts in this list."

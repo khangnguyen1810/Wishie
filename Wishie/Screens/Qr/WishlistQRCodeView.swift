@@ -79,7 +79,7 @@ struct WishlistQRCodeView: View {
     private var ticketSection: some View {
         VStack(spacing: 22) {
             heading
-            GiftTicketView(content: ticket, code: viewModel.qrCode)
+            GiftTicketView(content: ticket, code: viewModel.qrCode, isLoading: viewModel.isLoading)
         }
     }
 

@@ -12,7 +12,6 @@ import SwiftUI
 struct StickyHeaderView<Content: View>: View {
     @State private var offsetY: CGFloat = 0
     @State private var measuredHeight: CGFloat = 0
-    @Binding var isSharing: Bool
     var headerBgColor: String = ""
     var buttonColor: String = ""
     var titlePage: String
@@ -22,6 +21,7 @@ struct StickyHeaderView<Content: View>: View {
     var titleFocus: AccessibilityFocusState<Bool>.Binding?
     /// `nil` when the host already provides navigation (e.g. an iPad sidebar): the slot stays reserved.
     let backAction: (() -> Void)?
+    let onShare: () -> Void
     @ViewBuilder let content: () -> Content
     
     var body: some View {
@@ -95,7 +95,7 @@ struct StickyHeaderView<Content: View>: View {
                                 .foregroundStyle(.white)
                         })
                         .onTapGesture {
-                            isSharing = true
+                            onShare()
                         }
                 }
                 .padding(.horizontal)

@@ -24,13 +24,13 @@ new API calls, options A, B and D.
 
 ## Layout
 
-`obScreenBg` background, 20pt side insets, everything in one `ScrollView`, Log out included.
+`obScreenBg` background, 20pt side insets, content capped at `ProfileLayout.contentMaxWidth`, everything in one `ScrollView`, Log out included.
 
 1. **Back**: `CircleIconButton`, "Back". Replaces `TopAppBar`; the "Profile" title and pencil go away.
 2. **Header**: `ProfileAvatar` at 76pt, name (Baloo 2 ExtraBold 28, `obInk`, up to 2 lines), email (Nunito 14,
    `darkGrey`, one line, truncated in the middle), and an "Edit" capsule (`obInk` fill, white text).
 3. **Error**, only when `userInfoError` is set: Nunito 15 in `obError`. Replaces pink, which is too pale to read.
-4. **About you**: Date of birth, Phone. Plain rows, no chevron. An empty phone shows "-".
+4. **About you**: Date of birth, Phone. Plain rows, no chevron. An empty phone or an unset birthday shows "-".
 5. **Your wishes**: two buttons with a chevron and a second line.
    - Interests: "Reading, Photography, Traveling +1".
    - Archived wishlists: "Lists you have put away". No count, since the profile doesn't load one.
@@ -47,7 +47,13 @@ tinted square and a thin divider between rows.
 - **Interests line**: the first three names in catalog order, then "+N" for the rest. With none picked:
   "Pick some to get better gift ideas". Ids the catalog no longer has are left out, count included.
 - **Accessibility**: real buttons with 44pt targets, icons hidden from VoiceOver, section titles marked as headings,
-  fonts that scale with Dynamic Type. At accessibility text sizes the header and the plain rows stack vertically.
+  fonts that scale with Dynamic Type. The header stacks vertically from the xxLarge text size, and
+  the plain rows at accessibility sizes.
+
+- **Unset birthday**: Edit shows "Not set" and leaves it out of the request until the user picks one, so saving
+  another field never stores today as the birthday.
+- **Failed profile load**: Interests shows "-" instead of the invitation, since picking again would replace the saved
+  ones.
 
 ## Code
 

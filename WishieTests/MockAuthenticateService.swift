@@ -18,6 +18,7 @@ final class MockAuthenticateService: AuthenticateServiceProtocol {
     /// Holds `getUserInfo()` in flight until the test opens it.
     var getUserInfoGate: AsyncGate? = nil
     private(set) var getUserInfoCallCount = 0
+    private(set) var savedDatesOfBirth: [Date?] = []
 
     func signUp(_ request: SignUpRequest) async throws -> AuthSession {
         try signUpResult.get()
@@ -46,7 +47,8 @@ final class MockAuthenticateService: AuthenticateServiceProtocol {
     func uploadAvatar(image: UIImage, userId: String) async throws -> String {
         ""
     }
-    func updateUserInfo(userId: String, firstName: String, lastName: String, phone: String, dateOfBirth: Date) async throws {
+    func updateUserInfo(userId: String, firstName: String, lastName: String, phone: String, dateOfBirth: Date?) async throws {
+        savedDatesOfBirth.append(dateOfBirth)
     }
     func updateUserInterests(userId: String, interests: [String]) async throws {
     }

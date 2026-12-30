@@ -104,7 +104,7 @@ struct ProfileSidebar: View {
 
     private func hint(for section: ProfileSection) -> String? {
         switch section {
-        case .interests: ProfileLayout.interestsHint(count: user.interests.count)
+        case .interests: ProfileLayout.interestsHint(count: ProfileLayout.interestItems(for: user.interests).count)
         case .personalInfo, .archived: nil
         }
     }

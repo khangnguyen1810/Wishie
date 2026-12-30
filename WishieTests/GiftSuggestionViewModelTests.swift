@@ -123,15 +123,17 @@ struct GiftSuggestionViewModelTests {
         if case .error = vm.phase { } else { Issue.record("expected error phase, got \(vm.phase)") }
     }
 
-    @Test func generateOmitsAgeForDefaultPlaceholderDateOfBirth() async {
-        // authStub builds a UserModel whose dateOfBirth defaults to "now" (the
-        // placeholder social sign-up writes), which would compute to age 0.
+    /// "Now" is what older app versions could save for a user who never picked a birthday.
+    @Test(arguments: [nil, Date()] as [Date?])
+    func generateOmitsAgeWithoutARealDateOfBirth(dateOfBirth: Date?) async {
+        let auth = authStub(interests: ["gaming"])
+        auth.userToReturn?.dateOfBirth = dateOfBirth
         let suggestion = StubSuggestionService()
         let vm = GiftSuggestionViewModel(
             existingItemNames: [],
             suggestionService: suggestion,
             metadataService: MockProductMetadataService(),
-            authService: authStub(interests: ["gaming"]),
+            authService: auth,
             countryProvider: StubCountryProvider(name: nil)
         )
         await vm.generate()

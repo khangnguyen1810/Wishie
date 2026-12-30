@@ -78,4 +78,10 @@ struct ProfileLayoutTests {
 
         #expect(ProfileLayout.interestsSummary(for: ids, in: catalog) == expected)
     }
+
+    /// After a failed load the list is empty because it is unknown, so don't suggest picking again.
+    @Test func interestsSummaryDoesNotInviteWhenTheProfileDidNotLoad() {
+        #expect(ProfileLayout.interestsSummary(for: [], didLoad: false) == "-")
+        #expect(ProfileLayout.interestsSummary(for: ["music"], didLoad: false) == "Music")
+    }
 }

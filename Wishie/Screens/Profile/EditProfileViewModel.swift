@@ -6,7 +6,7 @@ class EditProfileViewModel: ObservableObject {
     @Published var firstName: String = ""
     @Published var lastName: String = ""
     @Published var phone: String = ""
-    @Published var dateOfBirth: Date = Date()
+    @Published var dateOfBirth: Date?
     @Published var selectedAvatar: UIImage? = nil
     @Published var existingAvatarUrl: String? = nil
     private var email: String = ""

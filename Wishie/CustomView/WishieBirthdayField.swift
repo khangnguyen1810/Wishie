@@ -7,8 +7,8 @@ import SwiftUI
 
 /// The Sign up birthday field. Looks like an `WishieTextField`; tapping it opens a date picker sheet.
 struct WishieBirthdayField: View {
-    @Binding var date: Date
-    var label = "Birthday"
+    @Binding private var date: Date?
+    private let label: String
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -16,8 +16,22 @@ struct WishieBirthdayField: View {
     /// The picker edits a copy, so the binding changes only when Done is tapped.
     @State private var draft = Date()
 
+    /// For a birthday that may not be known yet.
+    init(date: Binding<Date?>, label: String = "Birthday") {
+        _date = date
+        self.label = label
+    }
+
+    init(date: Binding<Date>, label: String = "Birthday") {
+        self.init(date: Binding<Date?>(date), label: label)
+    }
+
+    /// Where the wheel starts when no date is set. Not today, which Done would save as a birthday.
+    private static let unsetPickerStart =
+        Calendar.current.date(from: DateComponents(year: 2000, month: 1, day: 1)) ?? Date()
+
     private var formattedDate: String {
-        date.formatted(.dateTime.day().month(.abbreviated).year())
+        date?.formatted(.dateTime.day().month(.abbreviated).year()) ?? "Not set"
     }
 
     private var isRegularWidth: Bool { horizontalSizeClass == .regular }
@@ -30,12 +44,12 @@ struct WishieBirthdayField: View {
                 .accessibilityHidden(true)
             Button {
                 hideKeyboard()
-                draft = date
+                draft = date ?? Self.unsetPickerStart
                 showPicker = true
             } label: {
                 Text(formattedDate)
                     .font(.wishies(.regular, 17))
-                    .foregroundStyle(Color("obInk"))
+                    .foregroundStyle(date == nil ? Color.darkGrey : Color("obInk"))
                     .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
                     .padding(.horizontal, 16)
                     .wishieTextFieldChrome(showPicker ? .focused : .idle)

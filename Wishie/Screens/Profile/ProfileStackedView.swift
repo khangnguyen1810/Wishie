@@ -19,21 +19,30 @@ struct ProfileStackedView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                CircleIconButton(systemImage: "arrow.left", accessibilityLabel: "Back", action: onBack)
-
-                header
-
-                if !errorMessage.isEmpty {
-                    Text(errorMessage)
-                        .font(.wishies(.regular, 15, relativeTo: .subheadline))
-                        .foregroundStyle(Color.obError)
+            VStack(spacing: 24) {
+                HStack {
+                    CircleIconButton(systemImage: "arrow.left", accessibilityLabel: "Back", action: onBack)
+                    Spacer(minLength: 0)
                 }
+                .clearingWindowControls()
 
-                aboutYou
-                yourWishes
-                logOutButton
+                VStack(alignment: .leading, spacing: 24) {
+                    header
+
+                    if !errorMessage.isEmpty {
+                        Text(errorMessage)
+                            .font(.wishies(.regular, 15, relativeTo: .subheadline))
+                            .foregroundStyle(Color.obError)
+                    }
+
+                    aboutYou
+                    yourWishes
+                    logOutButton
+                }
+                // Keeps labels near their values in iPad portrait.
+                .frame(maxWidth: ProfileLayout.contentMaxWidth)
             }
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 24)
@@ -46,8 +55,8 @@ struct ProfileStackedView: View {
     // MARK: Header
 
     private var header: some View {
-        // Beside the photo and Edit, very large text would be left a few letters per line.
-        let layout = dynamicTypeSize.isAccessibilitySize
+        // Beside the photo and Edit, large text would cut ordinary names short.
+        let layout = dynamicTypeSize >= .xxLarge
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: 16))
         return layout {
@@ -57,6 +66,7 @@ struct ProfileStackedView: View {
                     .font(.wishiesDisplay(.extraBold, 28, relativeTo: .title))
                     .foregroundStyle(Color.obInk)
                     .lineLimit(2)
+                    .minimumScaleFactor(0.8)
                     .accessibilityAddTraits(.isHeader)
                 if !user.email.isEmpty {
                     Text(user.email)
@@ -92,7 +102,7 @@ struct ProfileStackedView: View {
             ProfileValueRow(
                 systemImage: "birthday.cake",
                 label: "Date of birth",
-                value: user.dateOfBirth.toShortDateString()
+                value: user.dateOfBirth?.toShortDateString() ?? ""
             )
             ProfileRowDivider()
             ProfileValueRow(systemImage: "phone", label: "Phone", value: user.phone)
@@ -104,7 +114,7 @@ struct ProfileStackedView: View {
             ProfileLinkRow(
                 systemImage: "heart",
                 title: "Interests",
-                detail: ProfileLayout.interestsSummary(for: user.interests),
+                detail: ProfileLayout.interestsSummary(for: user.interests, didLoad: errorMessage.isEmpty),
                 action: onEditInterests
             )
             ProfileRowDivider()
@@ -242,6 +252,7 @@ private struct ProfileLinkRow: View {
     user.lastName = "Tran"
     user.email = "linh.tran@example.com"
     user.phone = "090 555 0123"
+    user.dateOfBirth = Calendar.current.date(from: DateComponents(year: 1998, month: 3, day: 14))
     user.interests = ["reading", "photography", "traveling", "cooking_baking"]
     return ProfileStackedView(
         user: user,

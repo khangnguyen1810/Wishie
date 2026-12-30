@@ -78,7 +78,8 @@ protocol AuthenticateServiceProtocol {
     func getUserInfo() async throws -> UserModel?
     func getUserInfo(by userId: String) async throws -> UserModel?
     func uploadAvatar(image: UIImage, userId: String) async throws -> String
-    func updateUserInfo(userId: String, firstName: String, lastName: String, phone: String, dateOfBirth: Date) async throws
+    /// A nil `dateOfBirth` is left out of the request, so the server keeps what it has.
+    func updateUserInfo(userId: String, firstName: String, lastName: String, phone: String, dateOfBirth: Date?) async throws
     func updateUserInterests(userId: String, interests: [String]) async throws
 }
 
@@ -207,14 +208,14 @@ final class AuthenticateService: AuthenticateServiceProtocol {
         return response.avatarUrl
     }
 
-    func updateUserInfo(userId: String, firstName: String, lastName: String, phone: String, dateOfBirth: Date) async throws {
+    func updateUserInfo(userId: String, firstName: String, lastName: String, phone: String, dateOfBirth: Date?) async throws {
         struct RequestBody: Encodable {
             let firstName: String
             let lastName: String
             let phone: String
-            let dateOfBirth: String
+            let dateOfBirth: String?
         }
-        let json = try JSONEncoder().encode(RequestBody(firstName: firstName, lastName: lastName, phone: phone, dateOfBirth: WishieDateFormatting.dayString(from: dateOfBirth)))
+        let json = try JSONEncoder().encode(RequestBody(firstName: firstName, lastName: lastName, phone: phone, dateOfBirth: dateOfBirth.map { WishieDateFormatting.dayString(from: $0) }))
         let _: ProfileResponse = try await apiClient.send(.patch("/profiles/me", json: json))
     }
 

@@ -54,6 +54,22 @@ extension UserDefaultsSharingTests {
             #expect(viewModel.errorMessage.isEmpty)
         }
 
+        /// Reproduces "changing the phone number also saved today as the birthday".
+        @Test func savingWithoutABirthdayKeepsItUnset() async {
+            UserDefaults.standard.set("me", forKey: WishieConstants.userIdKey)
+            defer { UserDefaults.standard.removeObject(forKey: WishieConstants.userIdKey) }
+            let service = MockAuthenticateService()
+            let viewModel = EditProfileViewModel(authService: service)
+            viewModel.populate(from: makeUser())
+            viewModel.phone = "999"
+
+            await viewModel.saveProfile()
+
+            #expect(service.savedDatesOfBirth == [nil])
+            #expect(viewModel.updatedUser?.phone == "999")
+            #expect(viewModel.updatedUser?.dateOfBirth == nil)
+        }
+
         @Test func draftSurvivesUntilEditingEnds() {
             let viewModel = EditProfileViewModel(authService: MockAuthenticateService())
             #expect(!viewModel.isEditing)

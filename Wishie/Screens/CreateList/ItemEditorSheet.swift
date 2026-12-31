@@ -142,7 +142,12 @@ struct ItemEditorSheet: View {
     }
 
     private var photoPicker: some View {
-        ImagePickerBox(height: 160, selectedImage: $draft.localImage) {
+        ImagePickerBox(
+            height: 160,
+            selectedImage: $draft.localImage,
+            currentImageURL: draft.image,
+            editorStyle: .gift(name: draft.name)
+        ) {
             ZStack {
                 Color(hex: theme.tile)
                 if draft.localImage != nil || !(draft.image ?? "").isEmpty {

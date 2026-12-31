@@ -177,7 +177,12 @@ struct EditProfileView: View {
     // MARK: Photo
 
     private var photoCard: some View {
-        ImagePickerBox(height: 88, selectedImage: $viewModel.selectedAvatar) {
+        ImagePickerBox(
+            height: 88,
+            selectedImage: $viewModel.selectedAvatar,
+            currentImageURL: viewModel.existingAvatarUrl,
+            editorStyle: .avatar
+        ) {
             // The Change pill only when the copy still fits on one line beside it (iPad);
             // on a phone the whole card and the camera badge already say it is tappable.
             ViewThatFits(in: .horizontal) {
@@ -191,7 +196,7 @@ struct EditProfileView: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Profile photo")
-        .accessibilityHint("Choose a new photo")
+        .accessibilityHint("Edit, choose or take a photo")
         .accessibilityAddTraits(.isButton)
     }
 
@@ -213,7 +218,7 @@ struct EditProfileView: View {
                 Text("Profile photo")
                     .font(.wishies(.bold, 17, relativeTo: .headline))
                     .foregroundStyle(Color.obInk)
-                Text("Tap to choose a new one from your photos.")
+                Text("Tap to edit it or add a new one.")
                     .font(.wishies(.regular, 14, relativeTo: .subheadline))
                     .foregroundStyle(Color.darkGrey)
                     .multilineTextAlignment(.leading)

@@ -77,7 +77,12 @@ struct WishItemDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 16)
-                ImagePickerBox(height: 160, selectedImage: $viewModel.newItemImage) {
+                ImagePickerBox(
+                    height: 160,
+                    selectedImage: $viewModel.newItemImage,
+                    currentImageURL: viewModel.newItemRemoteImageUrl,
+                    editorStyle: .gift(name: viewModel.newItemName)
+                ) {
                     ZStack(alignment: .bottomTrailing) {
                         Group {
                             if hasImage {

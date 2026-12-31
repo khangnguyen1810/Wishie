@@ -14,7 +14,8 @@ enum ImageDownsampler {
     /// `NSItemProvider` has no timeout of its own, so a stalled transfer would otherwise hang the caller.
     static let providerLoadTimeout: Duration = .seconds(5)
 
-    static func jpeg(from data: Data, maxPixel: Int = 200, quality: Double = 0.8) -> Data? {
+    /// Upright (EXIF applied), with its long side at most `maxPixel`. Smaller images keep their size.
+    static func image(from data: Data, maxPixel: Int) -> CGImage? {
         let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else { return nil }
 
@@ -24,7 +25,11 @@ enum ImageDownsampler {
             kCGImageSourceShouldCacheImmediately: true,
             kCGImageSourceThumbnailMaxPixelSize: maxPixel
         ] as CFDictionary
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions)
+    }
+
+    static func jpeg(from data: Data, maxPixel: Int = 200, quality: Double = 0.8) -> Data? {
+        guard let image = image(from: data, maxPixel: maxPixel) else { return nil }
 
         let output = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(
